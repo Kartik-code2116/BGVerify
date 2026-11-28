@@ -16,6 +16,7 @@ export interface IPortal extends Document {
   checksCount: number;
   lastTestedAt?: Date;
   testStatus: 'success' | 'failed' | 'untested';
+  testError?: string;
   testScreenshot?: string;
   testLogs?: string[];
   isLiveSnapshot?: boolean;
@@ -49,6 +50,7 @@ const PortalSchema = new Schema<IPortal>(
       enum: ['success', 'failed', 'untested'],
       default: 'untested',
     },
+    testError: { type: String, default: '' },
     testScreenshot: { type: String },
     testLogs: [{ type: String }],
     isLiveSnapshot: { type: Boolean, default: false },

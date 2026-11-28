@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Outlet, NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useNotifications } from '../context/NotificationContext';
 import {
   LayoutDashboard,
   Shield,
@@ -17,6 +18,9 @@ import {
   ChevronDown,
   Search,
   Globe,
+  CheckCircle2,
+  AlertTriangle,
+  Trash2,
 } from 'lucide-react';
 import ThemeToggle from '../components/ThemeToggle';
 
@@ -47,9 +51,11 @@ const navItems = {
 
 export default function DashboardLayout() {
   const { user, logout, isAdmin, isCompany, isCandidate } = useAuth();
+  const { notifications, unreadCount, markAsRead, markAllRead, clearAll } = useNotifications();
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
 
   const role = isAdmin ? 'admin' : isCompany ? 'company' : 'candidate';
   const items = navItems[role] || [];
@@ -148,14 +154,154 @@ export default function DashboardLayout() {
           </div>
           <div className="header-right">
             <ThemeToggle />
-            <button className="notification-btn">
-              <Bell size={20} />
-              <span className="notification-dot"></span>
-            </button>
+            <div style={{ position: 'relative' }}>
+              <button
+                className="notification-btn"
+                onClick={() => {
+                  setNotifOpen(!notifOpen);
+                  setProfileOpen(false);
+                }}
+                title="Notifications"
+                aria-label="Notifications"
+              >
+                <Bell size={20} />
+                {unreadCount > 0 && <span className="notification-dot"></span>}
+              </button>
+
+              {notifOpen && (
+                <div
+                  style={{
+                    position: 'absolute',
+                    top: 'calc(100% + 10px)',
+                    right: 0,
+                    width: '360px',
+                    maxWidth: '92vw',
+                    background: 'var(--bg-card)',
+                    border: '1px solid var(--border-default)',
+                    borderRadius: '14px',
+                    boxShadow: '0 18px 45px rgba(0, 0, 0, 0.25)',
+                    zIndex: 1000,
+                    overflow: 'hidden',
+                  }}
+                >
+                  <div
+                    style={{
+                      padding: '12px 16px',
+                      borderBottom: '1px solid var(--border-subtle)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '8px',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <span style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-primary)' }}>
+                        Notifications
+                      </span>
+                      {unreadCount > 0 && (
+                        <span
+                          style={{
+                            fontSize: '11px',
+                            fontWeight: 700,
+                            padding: '1px 7px',
+                            borderRadius: '999px',
+                            background: 'rgba(239, 68, 68, 0.16)',
+                            color: '#ef4444',
+                          }}
+                        >
+                          {unreadCount} new
+                        </span>
+                      )}
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      {notifications.length > 0 && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={markAllRead}
+                            style={{ background: 'none', border: 'none', fontSize: '11px', color: 'var(--accent-blue)', cursor: 'pointer', fontWeight: 600 }}
+                          >
+                            Mark all read
+                          </button>
+                          <button
+                            type="button"
+                            onClick={clearAll}
+                            title="Clear notifications"
+                            style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', display: 'flex', alignItems: 'center' }}
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+
+                  <div style={{ maxHeight: '340px', overflowY: 'auto' }}>
+                    {notifications.length === 0 ? (
+                      <div style={{ padding: '28px 16px', textAlign: 'center', fontSize: '12px', color: 'var(--text-muted)' }}>
+                        No notifications yet. Portal test results and verification alerts will appear here.
+                      </div>
+                    ) : (
+                      notifications.map((n) => (
+                        <div
+                          key={n.id}
+                          onClick={() => markAsRead(n.id)}
+                          style={{
+                            padding: '12px 16px',
+                            borderBottom: '1px solid var(--border-subtle)',
+                            background: n.read ? 'transparent' : 'var(--bg-elevated)',
+                            cursor: 'pointer',
+                            display: 'flex',
+                            gap: '10px',
+                            alignItems: 'flex-start',
+                          }}
+                        >
+                          <div style={{ marginTop: '2px', flexShrink: 0 }}>
+                            {n.type === 'success' ? (
+                              <CheckCircle2 size={16} color="#10b981" />
+                            ) : (
+                              <AlertTriangle size={16} color="#ef4444" />
+                            )}
+                          </div>
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
+                              <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-primary)' }}>
+                                {n.title}
+                              </span>
+                              <span
+                                style={{
+                                  fontSize: '10px',
+                                  fontWeight: 700,
+                                  padding: '1px 6px',
+                                  borderRadius: '999px',
+                                  background: n.type === 'success' ? 'rgba(16, 185, 129, 0.14)' : 'rgba(239, 68, 68, 0.14)',
+                                  color: n.type === 'success' ? '#10b981' : '#ef4444',
+                                }}
+                              >
+                                {n.type === 'success' ? 'PASSED' : 'FAILED'}
+                              </span>
+                            </div>
+                            <p style={{ margin: '4px 0 0', fontSize: '12px', color: 'var(--text-secondary)', lineHeight: 1.45 }}>
+                              {n.message}
+                            </p>
+                            <div style={{ fontSize: '10px', color: 'var(--text-muted)', marginTop: '4px' }}>
+                              {new Date(n.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                            </div>
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
             <div className="profile-dropdown-wrapper">
               <button
                 className="profile-trigger"
-                onClick={() => setProfileOpen(!profileOpen)}
+                onClick={() => {
+                  setProfileOpen(!profileOpen);
+                  setNotifOpen(false);
+                }}
               >
                 <div className="user-avatar-sm">
                   {user?.firstName?.[0]}{user?.lastName?.[0]}

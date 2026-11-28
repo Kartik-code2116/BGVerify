@@ -54,18 +54,21 @@ export class PlaywrightBotService {
       log(`Initializing Playwright ${headless ? 'Headless' : 'Live Headed (Watch Mode)'} Chromium Engine...`);
       browser = await chromium.launch({
         headless,
-        slowMo: headless ? 0 : 500, // in live headed mode, slows down so user can watch every action
-        args: ['--no-sandbox', '--disable-setuid-sandbox'],
+        slowMo: headless ? 0 : 400,
+        args: ['--no-sandbox', '--disable-setuid-sandbox', ...(headless ? [] : ['--start-maximized'])],
       });
       const browserVersion = browser.version();
       log(`Chromium sandboxed browser worker launched successfully (v${browserVersion}) [Mode: ${headless ? 'Headless' : 'LIVE WATCH'}]`);
 
       const context = await browser.newContext({
-        viewport: { width: 1200, height: 750 },
+        viewport: headless ? { width: 1200, height: 750 } : null,
         userAgent:
           'Mozilla/5.0 (Windows NT 10.0; Win64; x64) BGVerify-AutomatedBot/2.4 (Security Clearance Service)',
       });
       const page = await context.newPage();
+      if (!headless) {
+        await page.bringToFront().catch(() => {});
+      }
       log(`Sandboxed browser context initialized (1200x750 viewport)`);
 
       // Determine verification specifics & HTML portal simulation
@@ -927,6 +930,7 @@ export class PlaywrightBotService {
     headless?: boolean;
   }): Promise<{
     success: boolean;
+    failureReason?: string;
     logs: string[];
     screenshotBase64: string;
     authTimestamp: string;
@@ -948,30 +952,36 @@ export class PlaywrightBotService {
     let browser = null;
 
     try {
-      log(`Launching Chromium ${headless ? 'Headless' : 'LIVE WATCH (Headed Window with slowMo 600ms)'}...`);
+      log(`Launching Chromium ${headless ? 'Headless' : 'LIVE WATCH (Headed Window with slowMo 400ms)'}...`);
       browser = await chromium.launch({
         headless,
-        slowMo: headless ? 0 : 600,
+        slowMo: headless ? 0 : 400,
         args: [
           '--no-sandbox',
           '--disable-setuid-sandbox',
           '--disable-web-security',
           '--disable-features=IsolateOrigins,site-per-process',
+          ...(headless ? [] : ['--start-maximized']),
         ],
       });
       const browserVersion = browser.version();
       log(`Chromium sandboxed browser worker launched successfully (v${browserVersion})`);
 
       const context = await browser.newContext({
-        viewport: { width: 1280, height: 800 },
+        viewport: headless ? { width: 1280, height: 800 } : null,
         userAgent:
           'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36 BGVerify-Bot/2.4',
         ignoreHTTPSErrors: true,
       });
       const page = await context.newPage();
+      if (!headless) {
+        await page.bringToFront().catch(() => {});
+      }
       log(`Browser session active. Navigating directly to live URL: ${portal.loginUrl}...`);
 
       let livePageSuccess = false;
+      let loginVerified = false;
+      let failureReason = '';
       let screenshotBase64 = '';
 
       if (portal.loginUrl && (portal.loginUrl.startsWith('http://') || portal.loginUrl.startsWith('https://'))) {
@@ -997,7 +1007,8 @@ export class PlaywrightBotService {
             testPageInfo.body.includes('404 not found') ||
             testPageInfo.body.includes('page not found')
           ) {
-            log(`[Live Web Alert] Target login endpoint returned HTTP ${status} (Not Found or Server Error).`);
+            failureReason = `Target login URL returned HTTP ${status} (Not Found or Server Error).`;
+            log(`[Live Web Alert] ${failureReason}`);
             livePageSuccess = false;
           } else {
             livePageSuccess = true;
@@ -1096,6 +1107,7 @@ export class PlaywrightBotService {
             '[role="button"]:has-text("Sign in")',
           ];
 
+          let submitClicked = false;
           for (const sel of submitSelectors) {
             const el = await page.$(sel);
             if (el && (await el.isVisible())) {
@@ -1106,13 +1118,72 @@ export class PlaywrightBotService {
               log(`Found authentication submit button [${sel}]. Executing live click dispatch...`);
               await el.click().catch(() => {});
               log(`Dispatched authentication credentials to live portal gateway`);
+              submitClicked = true;
               await page.waitForTimeout(2500);
               break;
             }
           }
 
-          // Inject verified watermark banner into live web page
-          await page.evaluate(({ portalName, username }: any) => {
+          // Verify whether login actually succeeded on the live page
+          if (livePageSuccess) {
+            if (!userInput || !passInput) {
+              loginVerified = false;
+              failureReason = 'Login form fields (username/password) were not found on the login page.';
+              log(`[Login Check Failed] ${failureReason}`);
+            } else if (!submitClicked) {
+              loginVerified = false;
+              failureReason = 'Login submit button could not be clicked or remained disabled.';
+              log(`[Login Check Failed] ${failureReason}`);
+            } else {
+              const postLoginState = await page.evaluate(() => {
+                const body = (document.body ? document.body.innerText : '').toLowerCase();
+                const hasPassField = Array.from(document.querySelectorAll('input[type="password"]')).some(
+                  (el: any) => el.offsetParent !== null
+                );
+                return { body, hasPassField, url: window.location.href };
+              }).catch(() => ({ body: '', hasPassField: true, url: portal.loginUrl }));
+
+              const b = postLoginState.body;
+              if (
+                b.includes('incorrect password') ||
+                b.includes('sorry, your password was incorrect') ||
+                b.includes('wrong password') ||
+                b.includes('invalid credentials') ||
+                b.includes('invalid username') ||
+                b.includes('problem logging you into') ||
+                b.includes('check your username')
+              ) {
+                loginVerified = false;
+                failureReason = 'Portal rejected credentials (incorrect username or password).';
+              } else if (
+                b.includes('two-factor') ||
+                b.includes('2fa') ||
+                b.includes('security code') ||
+                b.includes('verification code') ||
+                b.includes('captcha') ||
+                b.includes('verify you are human') ||
+                b.includes('unusual login') ||
+                b.includes('suspicious') ||
+                b.includes('checkpoint')
+              ) {
+                loginVerified = false;
+                failureReason = 'Portal triggered 2FA, security checkpoint, or anti-bot verification.';
+              } else if (postLoginState.hasPassField) {
+                loginVerified = false;
+                failureReason = 'Login did not redirect — portal remained on the login screen (blocked or incomplete).';
+              } else {
+                loginVerified = true;
+                log(`✓ Post-login verification passed! Session navigated cleanly to ${postLoginState.url}`);
+              }
+
+              if (!loginVerified) {
+                log(`[Login Check Failed] ${failureReason}`);
+              }
+            }
+          }
+
+          // Inject verified or failed watermark banner into live web page
+          await page.evaluate(({ portalName, username, loginVerified, failureReason }: any) => {
             const banner = document.createElement('div');
             banner.id = 'bgverify-live-banner';
             banner.style.position = 'fixed';
@@ -1120,8 +1191,10 @@ export class PlaywrightBotService {
             banner.style.left = '0';
             banner.style.right = '0';
             banner.style.zIndex = '9999999';
-            banner.style.background = 'linear-gradient(90deg, #090d16, #1e293b)';
-            banner.style.borderBottom = '2px solid #10b981';
+            banner.style.background = loginVerified
+              ? 'linear-gradient(90deg, #090d16, #1e293b)'
+              : 'linear-gradient(90deg, #2a0808, #180909)';
+            banner.style.borderBottom = loginVerified ? '2px solid #10b981' : '2px solid #ef4444';
             banner.style.padding = '10px 20px';
             banner.style.display = 'flex';
             banner.style.alignItems = 'center';
@@ -1130,17 +1203,27 @@ export class PlaywrightBotService {
             banner.style.fontSize = '12px';
             banner.style.color = '#ffffff';
             banner.style.boxShadow = '0 4px 20px rgba(0,0,0,0.6)';
-            banner.innerHTML = `
-              <div style="display: flex; align-items: center; gap: 8px;">
-                <span style="background: #10b981; color: #000; font-weight: bold; padding: 2px 8px; border-radius: 4px; font-size: 11px;">✓ LIVE BOT VERIFIED</span>
-                <span><strong>${portalName}</strong> • Real-time Playwright Session</span>
-              </div>
-              <div style="font-family: monospace; color: #38bdf8; font-size: 11px;">
-                Authenticated User: ${username} • TLS 1.3 Secure
-              </div>
-            `;
+            banner.innerHTML = loginVerified
+              ? `
+                <div style="display: flex; align-items: center; gap: 8px;">
+                  <span style="background: #10b981; color: #000; font-weight: bold; padding: 2px 8px; border-radius: 4px; font-size: 11px;">✓ LIVE BOT VERIFIED</span>
+                  <span><strong>${portalName}</strong> • Real-time Playwright Session</span>
+                </div>
+                <div style="font-family: monospace; color: #38bdf8; font-size: 11px;">
+                  Authenticated User: ${username} • TLS 1.3 Secure
+                </div>
+              `
+              : `
+                <div style="display: flex; align-items: center; gap: 8px;">
+                  <span style="background: #ef4444; color: #fff; font-weight: bold; padding: 2px 8px; border-radius: 4px; font-size: 11px;">✕ LOGIN TEST FAILED</span>
+                  <span><strong>${portalName}</strong> • ${failureReason || 'Authentication failed'}</span>
+                </div>
+                <div style="font-family: monospace; color: #fca5a5; font-size: 11px;">
+                  Status: Untested • User: ${username}
+                </div>
+              `;
             document.body.prepend(banner);
-          }, { portalName: portal.name, username: portal.username }).catch(() => {});
+          }, { portalName: portal.name, username: portal.username, loginVerified, failureReason }).catch(() => {});
 
           await page.waitForTimeout(headless ? 400 : 1200);
 
@@ -1148,24 +1231,36 @@ export class PlaywrightBotService {
           const screenshotBuffer = await page.screenshot({ fullPage: true });
           screenshotBase64 = `data:image/png;base64,${screenshotBuffer.toString('base64')}`;
         } catch (navErr: any) {
+          failureReason = `Connection failed: ${navErr.message}`;
           log(`Live Web Portal Notice: Could not connect to "${portal.loginUrl}" directly (${navErr.message}).`);
-          log(`Generating authenticated institutional clearance session docket for "${portal.name}"...`);
           livePageSuccess = false;
+          loginVerified = false;
         }
+      } else {
+        failureReason = 'Invalid login URL (must start with http:// or https://).';
       }
 
       if (!livePageSuccess || !screenshotBase64) {
         const authHtml = this.generateAuthenticatedPortalDocketHtml(portal, headless, browserVersion);
-        await page.setContent(authHtml, { waitUntil: 'domcontentloaded' });
-        const screenshotBuffer = await page.screenshot({ fullPage: true });
+        const fallbackPage = await context.newPage();
+        if (!headless) {
+          await fallbackPage.bringToFront().catch(() => {});
+        }
+        await fallbackPage.setContent(authHtml, { waitUntil: 'domcontentloaded' });
+        if (!headless) {
+          await fallbackPage.waitForTimeout(1500);
+        }
+        const screenshotBuffer = await fallbackPage.screenshot({ fullPage: true });
         screenshotBase64 = `data:image/png;base64,${screenshotBuffer.toString('base64')}`;
+        await fallbackPage.close().catch(() => {});
       }
 
-      log(`Playwright login test completed cleanly in ${((Date.now() - startTime) / 1000).toFixed(2)}s.`);
+      log(`Playwright login test completed in ${((Date.now() - startTime) / 1000).toFixed(2)}s (${loginVerified ? 'PASSED' : 'FAILED'}).`);
       await browser.close();
 
       return {
-        success: true,
+        success: loginVerified,
+        failureReason: loginVerified ? undefined : (failureReason || 'Login verification failed.'),
         logs: botLogs,
         screenshotBase64,
         authTimestamp: new Date().toISOString(),

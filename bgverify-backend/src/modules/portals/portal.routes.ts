@@ -174,7 +174,8 @@ router.post(
         throw new NotFoundError('Portal not found');
       }
 
-      const headless = req.body.headless !== undefined ? Boolean(req.body.headless) : true;
+      const headless =
+        req.body.headless === false || req.body.headless === 'false' ? false : true;
 
       const result = await playwrightBotService.testPortalLogin({
         portal: {
@@ -190,7 +191,8 @@ router.post(
       });
 
       portal.lastTestedAt = new Date();
-      portal.testStatus = 'success';
+      portal.testStatus = result.success ? 'success' : 'untested';
+      portal.testError = result.success ? '' : (result.failureReason || 'Login verification failed');
       portal.testLogs = result.logs;
       portal.testScreenshot = result.screenshotBase64;
       portal.isLiveSnapshot = result.isLiveSnapshot;
@@ -198,12 +200,14 @@ router.post(
       await portal.save();
 
       res.status(200).json({
-        success: true,
-        message: result.isLiveSnapshot
-          ? `Playwright connected & captured live screenshot from "${portal.name}"!`
-          : `Portal connection offline — tested via sandboxed institutional clearance docket`,
+        success: result.success,
+        message: result.success
+          ? `Playwright logged into "${portal.name}" successfully — portal is Live Online!`
+          : `Portal test failed: ${result.failureReason || 'Could not complete login'}`,
         data: {
           portal,
+          success: result.success,
+          failureReason: result.failureReason || '',
           screenshotBase64: result.screenshotBase64,
           logs: result.logs,
           isLiveSnapshot: result.isLiveSnapshot,

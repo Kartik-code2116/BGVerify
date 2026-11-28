@@ -28,8 +28,10 @@ import {
   Filter,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { useNotifications } from '../../context/NotificationContext';
 
 export default function VerifyPortalsPage() {
+  const { addNotification } = useNotifications();
   const [portals, setPortals] = useState([]);
   const [loading, setLoading] = useState(true);
   const [activeCategory, setActiveCategory] = useState('all');
@@ -179,10 +181,32 @@ export default function VerifyPortalsPage() {
       });
 
       const data = res.data?.data;
-      toast.success(
-        `✓ Authentication successful! Playwright logged into ${portal.name}`,
-        { id: toastId }
-      );
+      const passed = Boolean(res.data?.success && data?.portal?.testStatus === 'success');
+      const failureReason = data?.failureReason || res.data?.message || 'Could not complete login on target portal.';
+
+      if (passed) {
+        toast.success(
+          `✓ Authentication successful! ${portal.name} is now Live Online`,
+          { id: toastId }
+        );
+        addNotification({
+          type: 'success',
+          title: `Portal Verified: ${portal.name}`,
+          message: 'Playwright logged in cleanly — portal status is now Live Online.',
+          portalName: portal.name,
+        });
+      } else {
+        toast.error(
+          `Test failed (${portal.name}): ${failureReason}`,
+          { id: toastId }
+        );
+        addNotification({
+          type: 'error',
+          title: `Portal Test Failed: ${portal.name}`,
+          message: failureReason,
+          portalName: portal.name,
+        });
+      }
 
       setTestResultModal({
         portalName: portal.name,
@@ -195,10 +219,14 @@ export default function VerifyPortalsPage() {
       await loadPortals();
     } catch (err) {
       console.error('Test login error:', err);
-      toast.error(
-        err.response?.data?.error?.message || `Failed to log into ${portal.name}`,
-        { id: toastId }
-      );
+      const errMsg = err.response?.data?.error?.message || err.message || `Failed to log into ${portal.name}`;
+      toast.error(errMsg, { id: toastId });
+      addNotification({
+        type: 'error',
+        title: `Portal Test Error: ${portal.name}`,
+        message: errMsg,
+        portalName: portal.name,
+      });
     } finally {
       setTestingPortalId(null);
     }
@@ -660,6 +688,21 @@ export default function VerifyPortalsPage() {
                       </span>
                     </div>
                   </div>
+                  {portal.testStatus !== 'success' && portal.testError && (
+                    <div
+                      style={{
+                        fontSize: '11px',
+                        color: '#ef4444',
+                        background: 'rgba(239, 68, 68, 0.08)',
+                        border: '1px solid rgba(239, 68, 68, 0.25)',
+                        borderRadius: '8px',
+                        padding: '6px 10px',
+                        marginBottom: '10px',
+                      }}
+                    >
+                      Last test issue: {portal.testError}
+                    </div>
+                  )}
 
                   {portal.authNotes && (
                     <p style={{ fontSize: '12px', color: 'var(--text-secondary)', margin: '6px 0 12px 0', lineHeight: 1.4 }}>
