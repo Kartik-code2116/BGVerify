@@ -13,6 +13,7 @@ import {
 import { logger } from '../../utils/logger';
 import { playwrightBotService } from './playwrightBot.service';
 import { JobRole } from '../roles/role.model';
+import { Portal } from '../portals/portal.model';
 import { analyzeCandidateRoleFit } from './roleFitAnalyzer.service';
 
 class VerificationService {
@@ -129,10 +130,22 @@ class VerificationService {
     try {
       logger.info(`Starting real Playwright browser automation for verification ${verificationId}...`);
 
+      // Load HR's configured portal (with saved credentials) if selected
+      let portalDoc: any = null;
+      if (input.inputData?.portalId && mongoose.Types.ObjectId.isValid(input.inputData.portalId)) {
+        portalDoc = await Portal.findById(input.inputData.portalId);
+      } else if (input.inputData?.portalName && candidate.organizationId) {
+        portalDoc = await Portal.findOne({
+          organizationId: candidate.organizationId,
+          name: input.inputData.portalName,
+        });
+      }
+
       const botResult = await playwrightBotService.executeVerification({
         candidate,
         verificationType: input.verificationType,
         inputData: input.inputData,
+        portal: portalDoc || undefined,
         headless: input.headless !== undefined ? input.headless : true,
       });
 

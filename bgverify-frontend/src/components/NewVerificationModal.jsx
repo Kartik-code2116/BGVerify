@@ -122,6 +122,8 @@ export default function NewVerificationModal({ isOpen, onClose, onSuccess, initi
         designation: emp.designation || '',
         employeeId: emp.employeeId || '',
         idNumber: sel.aadhaarNumber || sel.panNumber || '',
+        socialPlatform: sel.socialProfiles?.instagram ? 'Instagram' : sel.socialProfiles?.linkedin ? 'LinkedIn' : sel.socialProfiles?.github ? 'GitHub' : 'Instagram',
+        profileUrl: sel.socialProfiles?.instagram || sel.socialProfiles?.linkedin || sel.socialProfiles?.github || sel.socialProfiles?.portfolio || '',
       }));
     } else {
       setFormData((prev) => ({ ...prev, candidateId }));
@@ -157,6 +159,9 @@ export default function NewVerificationModal({ isOpen, onClose, onSuccess, initi
         inputData.idNumber = formData.idNumber;
       }
 
+      if (selectedPortalId && selectedPortalId !== 'custom') {
+        inputData.portalId = selectedPortalId;
+      }
       if (selectedPortalName) {
         inputData.portalName = selectedPortalName;
       }

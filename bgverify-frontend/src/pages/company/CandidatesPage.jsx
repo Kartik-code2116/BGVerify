@@ -101,6 +101,10 @@ export default function CandidatesPage() {
     dateOfBirth: '',
     aadhaarNumber: '',
     panNumber: '',
+    instagram: '',
+    linkedin: '',
+    github: '',
+    portfolio: '',
     institution: '',
     degree: '',
     fieldOfStudy: '',
@@ -143,6 +147,10 @@ export default function CandidatesPage() {
     dateOfBirth: '',
     aadhaarNumber: '',
     panNumber: '',
+    instagram: '',
+    linkedin: '',
+    github: '',
+    portfolio: '',
 
     // Student & Academic Info (for Education Verification)
     institution: '',
@@ -232,6 +240,10 @@ export default function CandidatesPage() {
       dateOfBirth: c.dateOfBirth ? new Date(c.dateOfBirth).toISOString().split('T')[0] : '',
       aadhaarNumber: c.aadhaarNumber || '',
       panNumber: c.panNumber || '',
+      instagram: c.socialProfiles?.instagram || '',
+      linkedin: c.socialProfiles?.linkedin || '',
+      github: c.socialProfiles?.github || '',
+      portfolio: c.socialProfiles?.portfolio || '',
       // Academic / Student Info
       institution: c.education?.[0]?.institution || '',
       degree: c.education?.[0]?.degree || '',
@@ -259,6 +271,12 @@ export default function CandidatesPage() {
         dateOfBirth: editFormData.dateOfBirth || undefined,
         aadhaarNumber: editFormData.aadhaarNumber || undefined,
         panNumber: editFormData.panNumber || undefined,
+        socialProfiles: {
+          instagram: editFormData.instagram || undefined,
+          linkedin: editFormData.linkedin || undefined,
+          github: editFormData.github || undefined,
+          portfolio: editFormData.portfolio || undefined,
+        },
         targetRole: editFormData.targetRole,
         sector: editFormData.sector,
         urgency: editFormData.urgency,
@@ -488,6 +506,12 @@ export default function CandidatesPage() {
         dateOfBirth: formData.dateOfBirth || undefined,
         aadhaarNumber: formData.aadhaarNumber || undefined,
         panNumber: formData.panNumber || undefined,
+        socialProfiles: {
+          instagram: formData.instagram || undefined,
+          linkedin: formData.linkedin || undefined,
+          github: formData.github || undefined,
+          portfolio: formData.portfolio || undefined,
+        },
         targetRole: formData.targetRole || 'Software Engineer',
         sector: formData.sector || 'Technology & IT',
         urgency: formData.urgency || 'medium',
@@ -1343,6 +1367,54 @@ export default function CandidatesPage() {
                       </div>
                     </div>
 
+                    <div style={{ marginTop: '12px', paddingTop: '12px', borderTop: '1px solid var(--border-subtle)' }}>
+                      <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '10px' }}>
+                        Social & Developer Usernames / Profiles (for Portal Verification)
+                      </div>
+                      <div className="grid-2">
+                        <div className="form-group">
+                          <label className="form-label">Instagram Username / URL</label>
+                          <input
+                            type="text"
+                            className="form-input"
+                            placeholder="e.g. kartik_2116_ or https://instagram.com/..."
+                            value={formData.instagram || ''}
+                            onChange={(e) => setFormData({ ...formData, instagram: e.target.value })}
+                          />
+                        </div>
+                        <div className="form-group">
+                          <label className="form-label">LinkedIn Profile / Username</label>
+                          <input
+                            type="text"
+                            className="form-input"
+                            placeholder="e.g. kartik-thorat or https://linkedin.com/in/..."
+                            value={formData.linkedin || ''}
+                            onChange={(e) => setFormData({ ...formData, linkedin: e.target.value })}
+                          />
+                        </div>
+                        <div className="form-group">
+                          <label className="form-label">GitHub Username / URL</label>
+                          <input
+                            type="text"
+                            className="form-input"
+                            placeholder="e.g. kartik2116 or https://github.com/..."
+                            value={formData.github || ''}
+                            onChange={(e) => setFormData({ ...formData, github: e.target.value })}
+                          />
+                        </div>
+                        <div className="form-group">
+                          <label className="form-label">Portfolio / Website URL</label>
+                          <input
+                            type="text"
+                            className="form-input"
+                            placeholder="https://..."
+                            value={formData.portfolio || ''}
+                            onChange={(e) => setFormData({ ...formData, portfolio: e.target.value })}
+                          />
+                        </div>
+                      </div>
+                    </div>
+
                     <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '20px', paddingTop: '16px', borderTop: '1px solid var(--border-subtle)' }}>
                       <button
                         type="button"
@@ -1871,6 +1943,49 @@ export default function CandidatesPage() {
                         value={editFormData.aadhaarNumber}
                         onChange={(e) => setEditFormData({ ...editFormData, aadhaarNumber: e.target.value })}
                       />
+                    </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginTop: '8px' }}>
+                      <div className="form-group">
+                        <label className="form-label">Instagram Username / URL</label>
+                        <input
+                          type="text"
+                          className="form-input"
+                          placeholder="e.g. kartik_2116_"
+                          value={editFormData.instagram || ''}
+                          onChange={(e) => setEditFormData({ ...editFormData, instagram: e.target.value })}
+                        />
+                      </div>
+                      <div className="form-group">
+                        <label className="form-label">LinkedIn Profile / Username</label>
+                        <input
+                          type="text"
+                          className="form-input"
+                          placeholder="e.g. kartik-thorat"
+                          value={editFormData.linkedin || ''}
+                          onChange={(e) => setEditFormData({ ...editFormData, linkedin: e.target.value })}
+                        />
+                      </div>
+                      <div className="form-group">
+                        <label className="form-label">GitHub Username / URL</label>
+                        <input
+                          type="text"
+                          className="form-input"
+                          placeholder="e.g. kartik2116"
+                          value={editFormData.github || ''}
+                          onChange={(e) => setEditFormData({ ...editFormData, github: e.target.value })}
+                        />
+                      </div>
+                      <div className="form-group">
+                        <label className="form-label">Portfolio URL</label>
+                        <input
+                          type="text"
+                          className="form-input"
+                          placeholder="https://..."
+                          value={editFormData.portfolio || ''}
+                          onChange={(e) => setEditFormData({ ...editFormData, portfolio: e.target.value })}
+                        />
+                      </div>
                     </div>
                   </div>
                 )}

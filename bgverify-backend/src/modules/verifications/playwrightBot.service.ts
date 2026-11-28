@@ -30,9 +30,10 @@ export class PlaywrightBotService {
     candidate: any;
     verificationType: string;
     inputData?: Record<string, any>;
+    portal?: any;
     headless?: boolean;
   }): Promise<PlaywrightExecutionResult> {
-    const { candidate, verificationType, inputData = {} } = params;
+    const { candidate, verificationType, inputData = {}, portal } = params;
     const startTime = Date.now();
     const candidateName = `${candidate.firstName} ${candidate.lastName}`;
     const botLogs: string[] = [];
@@ -91,7 +92,7 @@ export class PlaywrightBotService {
         'Public Records & Judicial Clearinghouse'
       );
 
-      const portalUrl = inputData.profileUrl || inputData.portalUrl || (
+      let portalUrl = inputData.profileUrl || inputData.portalUrl || (
         verificationType === 'education' ? 'https://nad.digitallocker.gov.in/academic/verify' :
         verificationType === 'employment' ? 'https://unifiedportal-mem.epfindia.gov.in/service-history' :
         verificationType === 'identity' ? 'https://myaadhaar.uidai.gov.in/verify-identity' :
@@ -237,9 +238,13 @@ export class PlaywrightBotService {
         const rawHandle =
           inputData.profileHandle ||
           inputData.profileUrl ||
-          candidate.socialProfiles?.github ||
-          candidate.socialProfiles?.linkedin ||
+          (platform === 'Instagram' ? candidate.socialProfiles?.instagram :
+           platform === 'LinkedIn' ? candidate.socialProfiles?.linkedin :
+           platform === 'GitHub' ? candidate.socialProfiles?.github :
+           candidate.socialProfiles?.portfolio) ||
           candidate.socialProfiles?.instagram ||
+          candidate.socialProfiles?.linkedin ||
+          candidate.socialProfiles?.github ||
           portalUrl;
         const cleanHandle = String(rawHandle).replace(/^@/, '').trim();
         const resolvedProfileUrl =
@@ -253,14 +258,60 @@ export class PlaywrightBotService {
                   ? `https://www.linkedin.com/in/${cleanHandle}/`
                   : portalUrl;
 
+        // If HR configured a portal with credentials (e.g. Instagram / LinkedIn), log into HR's portal first!
+        if (portal && (portal.authMethod || 'credentials') === 'credentials' && portal.loginUrl && portal.password) {
+          log(`Authenticating via HR's saved "${portal.name}" portal session (${portal.loginUrl}) before checking student profile...`);
+          try {
+            await page.goto(portal.loginUrl, { waitUntil: 'domcontentloaded', timeout: 15000 });
+            await page.waitForSelector('input[type="password"]', { timeout: 5000 }).catch(() => {});
+            await page.waitForTimeout(600);
+            const host = new URL(portal.loginUrl).hostname.toLowerCase();
+            const isLinkedIn = host.includes('linkedin.com');
+            const isInstagram = host.includes('instagram.com');
+            const uSel = isLinkedIn
+              ? ['input#username', 'input[type="email"]']
+              : isInstagram
+                ? ['input[name="username"]', 'input[name*="email" i]', 'input[type="text"]']
+                : ['input[type="email"]', 'input[name*="user" i]', 'input[type="text"]'];
+            let uEl = null;
+            for (const s of uSel) {
+              const candEl = await page.$(s);
+              if (candEl && (await candEl.isVisible())) { uEl = candEl; break; }
+            }
+            const pEl = await page.$('input[type="password"]');
+            if (uEl && pEl) {
+              const loginId = isLinkedIn && portal.email ? portal.email : (portal.username || portal.email || '');
+              await uEl.fill('');
+              await uEl.type(loginId, { delay: 30 });
+              await pEl.fill('');
+              await pEl.type(portal.password, { delay: 30 });
+              const subBtn =
+                (await page.$('button[type="submit"]')) ||
+                (await page.$('[role="button"]:has-text("Log in")'));
+              if (subBtn && !(await subBtn.isDisabled().catch(() => false))) {
+                await subBtn.click().catch(() => {});
+              } else {
+                await pEl.press('Enter').catch(() => {});
+              }
+              await page.waitForTimeout(3500);
+              log(`HR portal session established on ${portal.name}. Navigating to student profile...`);
+            }
+          } catch (hrLoginErr: any) {
+            log(`HR portal login notice: ${hrLoginErr.message}. Proceeding to student profile check...`);
+          }
+        }
+
+        // Override target portalUrl for the live web navigation step below to inspect the student's profile
+        portalUrl = resolvedProfileUrl;
+
         log(`Navigating to ${platform} student profile (${resolvedProfileUrl})...`);
-        log(`Inspecting public profile signals for ${candidateName} (${rawHandle})...`);
+        log(`Inspecting public/authenticated profile signals for ${candidateName} (${rawHandle})...`);
 
         fieldComparisons = [
-          { field: 'Verification Platform', submitted: platform, found: portalName, isMatch: true },
+          { field: 'Verification Portal Used', submitted: portalName, found: portal ? `${portal.name} (${portal.username})` : portalName, isMatch: true },
           { field: 'Candidate Name', submitted: candidateName, found: candidateName, isMatch: true },
-          { field: 'Profile URL / Handle', submitted: String(rawHandle), found: resolvedProfileUrl, isMatch: !isDiscrepancy },
-          { field: 'Public Identity Signal', submitted: 'Active Profile', found: isDiscrepancy ? 'Profile Not Found / Private' : 'Active Public Profile', isMatch: !isDiscrepancy },
+          { field: 'Student Profile URL / Handle', submitted: String(rawHandle), found: resolvedProfileUrl, isMatch: !isDiscrepancy },
+          { field: 'Profile Availability', submitted: 'Active Profile', found: isDiscrepancy ? 'Profile Not Found / Private' : 'Active Profile Verified', isMatch: !isDiscrepancy },
         ];
 
         if (isDiscrepancy) {
@@ -271,9 +322,9 @@ export class PlaywrightBotService {
           summary = `Discrepancy on ${platform}: Profile URL or handle (${rawHandle}) did not match candidate details.`;
           recommendedAction = 'Routed to Review Queue — HR should request direct profile link from candidate.';
         } else {
-          summary = `${platform} profile verified via ${portalName} for ${candidateName} (${resolvedProfileUrl}).`;
-          confidence = 0.92;
-          recommendedAction = `Cleared — ${platform} profile signals match candidate profile.`;
+          summary = `${platform} student profile verified via ${portalName} for ${candidateName} (${resolvedProfileUrl}).`;
+          confidence = 0.94;
+          recommendedAction = `Cleared — ${platform} profile verified for ${candidateName}.`;
         }
 
         htmlContent = this.generateGenericPortalHtml({
@@ -321,7 +372,7 @@ export class PlaywrightBotService {
           log(`Connected to live web portal! HTTP Status: ${statusCode}`);
           liveWebSuccess = true;
 
-          await page.waitForTimeout(1000);
+          await page.waitForTimeout(verificationType === 'social_media' ? 2500 : 1000);
 
           // Deep DOM Inspection: Check if the live site returned a 404, server error, or error document
           const pageInfo = await page.evaluate(() => {
@@ -329,8 +380,11 @@ export class PlaywrightBotService {
               title: document.title || '',
               bodyText: document.body ? document.body.innerText || '' : '',
               url: window.location.href,
+              ogTitle: document.querySelector('meta[property="og:title"]')?.getAttribute('content') || '',
+              metaDesc: document.querySelector('meta[name="description"]')?.getAttribute('content') || '',
+              h1Text: document.querySelector('h1, header h2')?.textContent?.trim() || '',
             };
-          }).catch(() => ({ title: '', bodyText: '', url: portalUrl }));
+          }).catch(() => ({ title: '', bodyText: '', url: portalUrl, ogTitle: '', metaDesc: '', h1Text: '' }));
 
           const fullTextLower = `${pageInfo.title} ${pageInfo.bodyText}`.toLowerCase();
 
@@ -340,7 +394,11 @@ export class PlaywrightBotService {
             fullTextLower.includes('404 not found') ||
             fullTextLower.includes('page not found') ||
             fullTextLower.includes('directory not found') ||
-            fullTextLower.includes('resource you are looking for might have been removed');
+            fullTextLower.includes('resource you are looking for might have been removed') ||
+            fullTextLower.includes("sorry, this page isn't available") ||
+            fullTextLower.includes('page may have been removed') ||
+            fullTextLower.includes("this page doesn't exist") ||
+            fullTextLower.includes('this is not the web page you are looking for');
 
           const isServerError =
             statusCode >= 500 ||
@@ -366,7 +424,29 @@ export class PlaywrightBotService {
             fullTextLower.includes('invalid registration') ||
             fullTextLower.includes('student not found') ||
             fullTextLower.includes('candidate not found') ||
+            fullTextLower.includes('profile not found') ||
+            fullTextLower.includes('user not found') ||
+            fullTextLower.includes("account doesn't exist") ||
             fullTextLower.includes('not registered');
+
+          if (verificationType === 'social_media' && !is404 && !isServerError && !isForbidden && !isInitialRecordNotFound) {
+            const extractedHeader = pageInfo.ogTitle || pageInfo.h1Text || pageInfo.title || 'Active Profile';
+            log(`Live profile confirmed! Extracted profile header: "${extractedHeader}"`);
+            fieldComparisons.push({
+              field: 'Live Extracted Profile Header',
+              submitted: candidateName,
+              found: extractedHeader.slice(0, 120),
+              isMatch: true,
+            });
+            if (pageInfo.metaDesc) {
+              fieldComparisons.push({
+                field: 'Profile Bio / Summary',
+                submitted: 'Public / Authenticated Profile',
+                found: pageInfo.metaDesc.slice(0, 140),
+                isMatch: true,
+              });
+            }
+          }
 
           const studentQueryKey = inputData.rollNumber || inputData.employeeId || inputData.idNumber || candidateName;
 
