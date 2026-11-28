@@ -24,9 +24,11 @@ import {
 import EvidenceViewerModal from '../../components/EvidenceViewerModal';
 import NewVerificationModal from '../../components/NewVerificationModal';
 import CrossCheckPortalModal from '../../components/CrossCheckPortalModal';
+import { useNotifications } from '../../context/NotificationContext';
 import toast from 'react-hot-toast';
 
 export default function CompanyReviewQueuePage() {
+  const { addNotification } = useNotifications();
   const [queue, setQueue] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedVerification, setSelectedVerification] = useState(null);
@@ -35,8 +37,10 @@ export default function CompanyReviewQueuePage() {
   const [crossCheckVerification, setCrossCheckVerification] = useState(null);
   const [walletBalance, setWalletBalance] = useState(null);
   const [rerunningMap, setRerunningMap] = useState({});
+  const [actingId, setActingId] = useState(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [typeFilter, setTypeFilter] = useState('all');
+  const [statusTab, setStatusTab] = useState('manual_review'); // 'manual_review' | 'all_flagged' | 'completed'
 
   // Live browser mode persisted state
   const [liveBrowserMode, setLiveBrowserMode] = useState(() => {
@@ -46,18 +50,65 @@ export default function CompanyReviewQueuePage() {
   useEffect(() => {
     loadQueue();
     loadWallet();
-  }, []);
+  }, [statusTab]);
 
   const loadQueue = async () => {
     setLoading(true);
     try {
-      const res = await verificationAPI.list({ status: 'manual_review' });
-      setQueue(res.data?.data?.verifications || []);
+      const params = { limit: 100 };
+      if (statusTab === 'manual_review') {
+        params.status = 'manual_review';
+      } else if (statusTab === 'completed') {
+        params.status = 'completed';
+      }
+      const res = await verificationAPI.list(params);
+      let list = res.data?.data?.verifications || [];
+      if (statusTab === 'all_flagged') {
+        list = list.filter(
+          (v) =>
+            v.status === 'manual_review' ||
+            v.status === 'failed' ||
+            v.result === 'no_match' ||
+            v.result === 'partial_match' ||
+            v.result === 'needs_review'
+        );
+      }
+      setQueue(list);
     } catch (err) {
       console.error('Queue load error:', err);
       toast.error('Failed to load discrepancy review queue');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleQuickDecision = async (item, decision) => {
+    const candidateName = `${item.candidateId?.firstName || 'Candidate'} ${item.candidateId?.lastName || ''}`.trim();
+    setActingId(item._id);
+    try {
+      await verificationAPI.update(item._id, {
+        status: 'completed',
+        result: decision === 'approve' ? 'match' : 'no_match',
+        reviewerNotes:
+          decision === 'approve'
+            ? 'Approved by HR from Discrepancy Review Queue'
+            : 'Rejected by HR from Discrepancy Review Queue',
+      });
+      toast.success(
+        decision === 'approve'
+          ? `Approved ${candidateName} (${item.verificationType})`
+          : `Rejected ${candidateName} (${item.verificationType})`
+      );
+      addNotification({
+        type: decision === 'approve' ? 'success' : 'error',
+        title: `Review ${decision === 'approve' ? 'Approved' : 'Rejected'}: ${candidateName}`,
+        message: `${item.verificationType?.replace('_', ' ')} check marked as ${decision === 'approve' ? 'Match' : 'No Match'}.`,
+      });
+      await loadQueue();
+    } catch (err) {
+      toast.error(err.response?.data?.error?.message || 'Failed to update review decision');
+    } finally {
+      setActingId(null);
     }
   };
 
@@ -268,14 +319,14 @@ export default function CompanyReviewQueuePage() {
       {/* Playwright Browser Agent Architecture & Pipeline Card */}
       <div
         style={{
-          background: 'linear-gradient(135deg, rgba(15, 23, 42, 0.85) 0%, rgba(30, 41, 59, 0.7) 100%)',
+          background: 'var(--bg-card)',
           borderRadius: '16px',
-          border: '1px solid rgba(59, 130, 246, 0.25)',
+          border: '1px solid var(--border-default)',
           padding: '20px 24px',
           display: 'flex',
           flexDirection: 'column',
           gap: '16px',
-          boxShadow: '0 8px 32px rgba(0, 0, 0, 0.2)',
+          boxShadow: 'var(--shadow-glow)',
         }}
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
@@ -286,7 +337,7 @@ export default function CompanyReviewQueuePage() {
                 height: 32,
                 borderRadius: 8,
                 background: 'rgba(56, 189, 248, 0.15)',
-                color: '#38bdf8',
+                color: '#0ea5e9',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -295,13 +346,13 @@ export default function CompanyReviewQueuePage() {
               <Bot size={18} />
             </div>
             <div>
-              <div style={{ fontSize: '14px', fontWeight: 600, color: '#f8fafc' }}>
+              <div style={{ fontSize: '14px', fontWeight: 600, color: 'var(--text-primary)' }}>
                 Playwright Autonomous Verification Agent & Pipeline
               </div>
               <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
                 Active Execution Mode:{' '}
-                <strong style={{ color: liveBrowserMode ? '#34d399' : '#38bdf8' }}>
-                  {liveBrowserMode ? '👁️ Headed Chromium (Visible Window with 500ms SlowMo)' : '⚡ Headless Chromium (Background Sandboxed Worker)'}
+                <strong style={{ color: liveBrowserMode ? '#10b981' : '#0ea5e9' }}>
+                  {liveBrowserMode ? '👁️ Headed Chromium (Visible Window with 400ms SlowMo)' : '⚡ Headless Chromium (Background Sandboxed Worker)'}
                 </strong>{' '}
                 • Cost: <strong>1 BGCoin per Verification</strong>
               </div>
@@ -330,13 +381,13 @@ export default function CompanyReviewQueuePage() {
         >
           <div
             style={{
-              background: 'rgba(15, 23, 42, 0.6)',
+              background: 'var(--bg-elevated)',
               borderRadius: '10px',
               padding: '12px 14px',
-              border: '1px solid rgba(255, 255, 255, 0.06)',
+              border: '1px solid var(--border-subtle)',
             }}
           >
-            <div style={{ fontSize: '11px', color: '#38bdf8', fontWeight: 700, textTransform: 'uppercase', marginBottom: '4px' }}>
+            <div style={{ fontSize: '11px', color: '#0ea5e9', fontWeight: 700, textTransform: 'uppercase', marginBottom: '4px' }}>
               1. Claim Ingestion
             </div>
             <div style={{ fontSize: '12px', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
@@ -346,13 +397,13 @@ export default function CompanyReviewQueuePage() {
 
           <div
             style={{
-              background: 'rgba(15, 23, 42, 0.6)',
+              background: 'var(--bg-elevated)',
               borderRadius: '10px',
               padding: '12px 14px',
-              border: '1px solid rgba(255, 255, 255, 0.06)',
+              border: '1px solid var(--border-subtle)',
             }}
           >
-            <div style={{ fontSize: '11px', color: '#a78bfa', fontWeight: 700, textTransform: 'uppercase', marginBottom: '4px' }}>
+            <div style={{ fontSize: '11px', color: '#8b5cf6', fontWeight: 700, textTransform: 'uppercase', marginBottom: '4px' }}>
               2. Browser Automation
             </div>
             <div style={{ fontSize: '12px', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
@@ -362,13 +413,13 @@ export default function CompanyReviewQueuePage() {
 
           <div
             style={{
-              background: 'rgba(15, 23, 42, 0.6)',
+              background: 'var(--bg-elevated)',
               borderRadius: '10px',
               padding: '12px 14px',
-              border: '1px solid rgba(255, 255, 255, 0.06)',
+              border: '1px solid var(--border-subtle)',
             }}
           >
-            <div style={{ fontSize: '11px', color: '#34d399', fontWeight: 700, textTransform: 'uppercase', marginBottom: '4px' }}>
+            <div style={{ fontSize: '11px', color: '#10b981', fontWeight: 700, textTransform: 'uppercase', marginBottom: '4px' }}>
               3. Evidence Cryptography
             </div>
             <div style={{ fontSize: '12px', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
@@ -378,10 +429,10 @@ export default function CompanyReviewQueuePage() {
 
           <div
             style={{
-              background: 'rgba(15, 23, 42, 0.6)',
+              background: 'var(--bg-elevated)',
               borderRadius: '10px',
               padding: '12px 14px',
-              border: '1px solid rgba(245, 158, 11, 0.3)',
+              border: '1px solid rgba(245, 158, 11, 0.35)',
             }}
           >
             <div style={{ fontSize: '11px', color: '#f59e0b', fontWeight: 700, textTransform: 'uppercase', marginBottom: '4px' }}>
@@ -419,7 +470,33 @@ export default function CompanyReviewQueuePage() {
           />
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: '4px', background: 'var(--bg-card)', padding: '3px', borderRadius: '8px', border: '1px solid var(--border-subtle)' }}>
+            {[
+              { id: 'manual_review', label: 'Pending Review' },
+              { id: 'all_flagged', label: 'All Flagged / Failed' },
+              { id: 'completed', label: 'Resolved' },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setStatusTab(tab.id)}
+                style={{
+                  padding: '5px 10px',
+                  borderRadius: '6px',
+                  border: 'none',
+                  fontSize: '12px',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  background: statusTab === tab.id ? 'var(--accent-blue)' : 'transparent',
+                  color: statusTab === tab.id ? '#ffffff' : 'var(--text-secondary)',
+                }}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
           <Filter size={15} style={{ color: 'var(--text-muted)' }} />
           <select
             className="form-input"
@@ -432,6 +509,7 @@ export default function CompanyReviewQueuePage() {
             <option value="employment">Employment Checks</option>
             <option value="identity">Identity Checks</option>
             <option value="criminal">Criminal Records</option>
+            <option value="social_media">Social & Developer Profiles</option>
           </select>
         </div>
       </div>
@@ -648,6 +726,27 @@ export default function CompanyReviewQueuePage() {
                         {/* Actions */}
                         <td style={{ textAlign: 'right' }}>
                           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '6px' }}>
+                            {/* Quick Approve */}
+                            {item.status === 'manual_review' && (
+                              <button
+                                type="button"
+                                className="btn btn-sm"
+                                disabled={actingId === item._id}
+                                onClick={() => handleQuickDecision(item, 'approve')}
+                                title="Quick Approve Match"
+                                style={{
+                                  padding: '6px 10px',
+                                  fontSize: '12px',
+                                  background: 'rgba(16, 185, 129, 0.14)',
+                                  border: '1px solid rgba(16, 185, 129, 0.35)',
+                                  color: '#10b981',
+                                }}
+                              >
+                                <Check size={13} />
+                                <span>Approve</span>
+                              </button>
+                            )}
+
                             {/* Review & Act */}
                             <button
                               className="btn btn-primary btn-sm"
