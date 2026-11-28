@@ -468,13 +468,13 @@ export default function HiringRolesPage() {
       <div className="space-y-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Layers size={16} className="text-primary-400" />
-            <h2 className="text-xs font-semibold text-slate-200 uppercase tracking-wide">
+            <Layers size={16} style={{ color: 'var(--accent-blue)' }} />
+            <h2 className="text-xs font-semibold text-[var(--text-primary)] uppercase tracking-wide">
               Company Sectors & Pre-Configured Checks ({sectors.length})
             </h2>
           </div>
           <div className="flex items-center gap-2">
-            <span className="text-xs text-slate-400 hidden sm:inline">
+            <span className="text-xs text-[var(--text-muted)] hidden sm:inline">
               Click any sector card to filter roles below
             </span>
             <button
@@ -491,33 +491,33 @@ export default function HiringRolesPage() {
           {/* "All Sectors" Overview Card */}
           <div
             onClick={() => setSelectedSector('All Sectors')}
-            className={`text-left p-3.5 rounded-xl border transition cursor-pointer relative group flex flex-col justify-between ${
+            className={`text-left p-3.5 rounded-xl border transition cursor-pointer relative group flex flex-col justify-between bg-[var(--bg-card)] hover:bg-[var(--bg-hover)] ${
               selectedSector === 'All Sectors'
-                ? 'border-primary-500 bg-primary-950/20 shadow-md shadow-primary-500/10 ring-1 ring-primary-500/50'
-                : 'border-slate-800 bg-slate-900/60 hover:bg-slate-850 hover:border-slate-700'
+                ? 'border-[var(--accent-blue)] shadow-md ring-1 ring-[var(--accent-blue)]'
+                : 'border-[var(--border-default)]'
             }`}
           >
             <div>
               <div className="flex items-center justify-between mb-2">
-                <span className="text-[10px] px-2 py-0.5 rounded-full font-semibold border bg-slate-800 text-slate-300 border-slate-700">
+                <span className="text-[10px] px-2 py-0.5 rounded-full font-semibold border bg-[var(--bg-elevated)] text-[var(--text-secondary)] border-[var(--border-default)]">
                   Global All
                 </span>
                 {selectedSector === 'All Sectors' && (
-                  <span className="text-[10px] text-primary-400 font-bold flex items-center gap-0.5">
+                  <span className="text-[10px] font-bold flex items-center gap-0.5" style={{ color: 'var(--accent-blue)' }}>
                     <CheckCircle2 size={12} /> Active
                   </span>
                 )}
               </div>
-              <h3 className="font-bold text-white text-sm group-hover:text-primary-300 transition">
+              <h3 className="font-bold text-[var(--text-primary)] text-sm transition">
                 All Sectors
               </h3>
-              <p className="text-xs text-slate-400 mt-1 line-clamp-2">
+              <p className="text-xs text-[var(--text-secondary)] mt-1 line-clamp-2">
                 Unified view across all organizational departments and candidate pipelines.
               </p>
             </div>
-            <div className="flex items-center justify-between pt-2.5 mt-2.5 border-t border-slate-800 text-xs">
-              <span className="font-semibold text-slate-200">{roles.length} Roles Active</span>
-              <span className="text-slate-400">{sectors.length} Sectors</span>
+            <div className="flex items-center justify-between pt-2.5 mt-2.5 border-t border-[var(--border-subtle)] text-xs">
+              <span className="font-semibold text-[var(--text-primary)]">{roles.length} Roles Active</span>
+              <span className="text-[var(--text-muted)]">{sectors.length} Sectors</span>
             </div>
           </div>
 
@@ -529,10 +529,10 @@ export default function HiringRolesPage() {
               <div
                 key={sec._id || sec.name}
                 onClick={() => setSelectedSector(isSelected ? 'All Sectors' : sec.name)}
-                className={`text-left p-3.5 rounded-xl border transition cursor-pointer relative group flex flex-col justify-between ${
+                className={`text-left p-3.5 rounded-xl border transition cursor-pointer relative group flex flex-col justify-between bg-[var(--bg-card)] hover:bg-[var(--bg-hover)] ${
                   isSelected
-                    ? 'border-primary-500 bg-primary-950/25 shadow-lg shadow-primary-500/15 ring-2 ring-primary-500/50'
-                    : 'border-slate-800 bg-slate-900/60 hover:bg-slate-850 hover:border-slate-700'
+                    ? 'border-[var(--accent-blue)] shadow-lg ring-2 ring-[var(--accent-blue)]'
+                    : 'border-[var(--border-default)]'
                 }`}
               >
                 <div>
@@ -540,7 +540,7 @@ export default function HiringRolesPage() {
                     <SectorBadge sector={sec} sectorsList={sectors} size="xs" />
                     <div className="flex items-center gap-1.5">
                       {isSelected && (
-                        <span className="text-[10px] text-primary-400 font-bold flex items-center gap-0.5">
+                        <span className="text-[10px] font-bold flex items-center gap-0.5" style={{ color: 'var(--accent-blue)' }}>
                           <CheckCircle2 size={12} /> Filtered
                         </span>
                       )}
@@ -550,7 +550,7 @@ export default function HiringRolesPage() {
                           e.stopPropagation();
                           handleEditSector(sec);
                         }}
-                        className="p-1 rounded text-slate-400 hover:text-white hover:bg-slate-800 transition"
+                        className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition"
                         title={`Edit ${sec.name}`}
                       >
                         <Edit2 size={12} />
@@ -558,11 +558,11 @@ export default function HiringRolesPage() {
                     </div>
                   </div>
 
-                  <h3 className="font-bold text-white text-sm group-hover:text-primary-300 transition line-clamp-1">
+                  <h3 className="font-bold text-[var(--text-primary)] text-sm transition line-clamp-1">
                     {sec.name}
                   </h3>
 
-                  <p className="text-xs text-slate-400 mt-1 line-clamp-2" title={sec.description}>
+                  <p className="text-xs text-[var(--text-secondary)] mt-1 line-clamp-2" title={sec.description}>
                     {sec.description || 'Pre-configured verification checks & candidate requisitions.'}
                   </p>
                 </div>
@@ -574,21 +574,21 @@ export default function HiringRolesPage() {
                       {sec.defaultChecks.slice(0, 3).map((chk) => (
                         <span
                           key={chk}
-                          className="text-[9px] px-1.5 py-0.2 rounded bg-slate-800 text-slate-300 border border-slate-700/60 capitalize"
+                          className="text-[9px] px-1.5 py-0.2 rounded bg-[var(--bg-elevated)] text-[var(--text-secondary)] border border-[var(--border-default)] capitalize"
                         >
                           {chk.replace('_', ' ')}
                         </span>
                       ))}
                       {sec.defaultChecks.length > 3 && (
-                        <span className="text-[9px] px-1 py-0.2 rounded text-slate-400">
+                        <span className="text-[9px] px-1 py-0.2 rounded text-[var(--text-muted)]">
                           +{sec.defaultChecks.length - 3}
                         </span>
                       )}
                     </div>
                   )}
 
-                  <div className="flex items-center justify-between pt-2.5 mt-2.5 border-t border-slate-800 text-[11px] text-slate-400">
-                    <span className="font-medium text-slate-300">
+                  <div className="flex items-center justify-between pt-2.5 mt-2.5 border-t border-[var(--border-subtle)] text-[11px] text-[var(--text-muted)]">
+                    <span className="font-medium text-[var(--text-secondary)]">
                       {sec.roleCount || 0} Open {sec.roleCount === 1 ? 'Role' : 'Roles'}
                     </span>
                     <span>•</span>
@@ -602,15 +602,22 @@ export default function HiringRolesPage() {
           {/* "+ Add Custom Sector" Card */}
           <div
             onClick={handleOpenSectorModal}
-            className="p-3.5 rounded-xl border border-dashed border-slate-700 hover:border-primary-500/60 bg-slate-900/30 hover:bg-slate-850/50 transition cursor-pointer flex flex-col items-center justify-center text-center group min-h-[140px]"
+            className="p-3.5 rounded-xl border border-dashed border-[var(--border-default)] hover:border-[var(--accent-blue)] bg-[var(--bg-card)] hover:bg-[var(--bg-hover)] transition cursor-pointer flex flex-col items-center justify-center text-center group min-h-[140px]"
           >
-            <div className="w-8 h-8 rounded-lg bg-primary-500/10 text-primary-400 flex items-center justify-center border border-primary-500/20 group-hover:scale-110 transition">
+            <div
+              className="w-8 h-8 rounded-lg flex items-center justify-center border group-hover:scale-110 transition"
+              style={{
+                background: 'rgba(57, 131, 100, 0.12)',
+                color: 'var(--accent-blue)',
+                borderColor: 'rgba(57, 131, 100, 0.28)',
+              }}
+            >
               <Plus size={16} />
             </div>
-            <p className="text-xs font-semibold text-slate-200 mt-2 group-hover:text-primary-300">
+            <p className="text-xs font-semibold text-[var(--text-primary)] mt-2">
               + Add Custom Sector
             </p>
-            <p className="text-[11px] text-slate-400 mt-0.5">
+            <p className="text-[11px] text-[var(--text-muted)] mt-0.5">
               Configure default checks & colors
             </p>
           </div>

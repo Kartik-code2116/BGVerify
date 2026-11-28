@@ -216,16 +216,16 @@ export default function CompanyDashboardPage() {
                 <div
                   key={s.sector}
                   onClick={() => navigate(`/company/candidates?sector=${encodeURIComponent(s.sector)}`)}
-                  className="p-3 rounded-lg border border-slate-700/80 bg-slate-800/40 hover:bg-slate-800 transition cursor-pointer group"
+                  className="p-3 rounded-lg border border-[var(--border-default)] bg-[var(--bg-elevated)] hover:bg-[var(--bg-hover)] transition cursor-pointer group"
                 >
-                  <p className="text-xs font-semibold text-slate-300 line-clamp-1 group-hover:text-primary-300">
+                  <p className="text-xs font-semibold text-[var(--text-secondary)] line-clamp-1">
                     {s.sector.split('&')[0]}
                   </p>
                   <div className="flex items-baseline gap-1 mt-1.5">
-                    <span className="text-lg font-bold text-white">{s.openings}</span>
-                    <span className="text-[10px] text-slate-400">vacancies</span>
+                    <span className="text-lg font-bold text-[var(--text-primary)]">{s.openings}</span>
+                    <span className="text-[10px] text-[var(--text-muted)]">vacancies</span>
                   </div>
-                  <p className="text-[11px] text-slate-400 mt-1">
+                  <p className="text-[11px] text-[var(--text-muted)] mt-1">
                     {s.candidatesCount} in pipeline
                   </p>
                 </div>

@@ -464,7 +464,7 @@ export default function CompanyReviewQueuePage() {
               >
                 <CheckCircle2 size={32} />
               </div>
-              <h3 style={{ fontSize: '18px', fontWeight: 600, color: '#f8fafc', marginBottom: '8px' }}>
+              <h3 style={{ fontSize: '18px', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '8px' }}>
                 {searchTerm || typeFilter !== 'all' ? 'No Matching Discrepancies Found' : 'No Discrepancies In Queue'}
               </h3>
               <p style={{ color: 'var(--text-secondary)', fontSize: '13px', maxWidth: '480px', margin: '0 auto 20px auto' }}>
@@ -548,7 +548,7 @@ export default function CompanyReviewQueuePage() {
                               {initials}
                             </div>
                             <div>
-                              <div style={{ fontWeight: 600, color: '#f8fafc' }}>
+                              <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
                                 {candidateName}
                               </div>
                               <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>

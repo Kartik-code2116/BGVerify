@@ -354,7 +354,7 @@ export default function VerifyPortalsPage() {
           <div style={{ fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 600 }}>
             Configured Portals
           </div>
-          <div style={{ fontSize: '24px', fontWeight: 700, color: '#f8fafc', marginTop: '4px' }}>
+          <div style={{ fontSize: '24px', fontWeight: 700, color: 'var(--text-primary)', marginTop: '4px' }}>
             {portals.length}
           </div>
           <div style={{ fontSize: '12px', color: '#38bdf8', marginTop: '2px' }}>
@@ -500,7 +500,7 @@ export default function VerifyPortalsPage() {
           >
             <Globe size={32} />
           </div>
-          <h3 style={{ fontSize: '18px', fontWeight: 600, color: '#f8fafc', marginBottom: '8px' }}>
+          <h3 style={{ fontSize: '18px', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '8px' }}>
             {searchQuery || activeCategory !== 'all' ? 'No Matching Portals Found' : 'No Verification Portals Configured'}
           </h3>
           <p style={{ color: 'var(--text-secondary)', fontSize: '13px', maxWidth: '480px', margin: '0 auto 20px auto' }}>
@@ -585,7 +585,7 @@ export default function VerifyPortalsPage() {
                         )}
                       </div>
                       <div>
-                        <h4 style={{ margin: 0, fontSize: '15px', fontWeight: 600, color: '#f8fafc', lineHeight: 1.3 }}>
+                        <h4 style={{ margin: 0, fontSize: '15px', fontWeight: 600, color: 'var(--text-primary)', lineHeight: 1.3 }}>
                           {portal.name}
                         </h4>
                         <span
@@ -741,7 +741,7 @@ export default function VerifyPortalsPage() {
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <span style={{ color: 'var(--text-muted)' }}>Password:</span>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <code style={{ color: '#f8fafc', letterSpacing: isPasswordVisible ? 'normal' : '2px' }}>
+                      <code style={{ color: 'var(--text-primary)', letterSpacing: isPasswordVisible ? 'normal' : '2px' }}>
                         {isPasswordVisible ? portal.password || '(empty)' : '••••••••••••'}
                       </code>
                       <button
@@ -1120,7 +1120,7 @@ export default function VerifyPortalsPage() {
               {testResultModal.screenshotBase64 && (
                 <div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                    <div style={{ fontSize: '13px', fontWeight: 600, color: '#f8fafc', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '6px' }}>
                       <FileCheck2 size={16} style={{ color: testResultModal.isLiveSnapshot ? '#10b981' : '#f59e0b' }} />
                       <span>Authenticated Session Evidence Capture (Raw PNG)</span>
                     </div>

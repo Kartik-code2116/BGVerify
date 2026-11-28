@@ -1413,6 +1413,25 @@ html[data-theme="light"] .auth-page .login-bg-pattern { background-image: radial
 html[data-theme="dark"] .auth-float-check { background: #29392c; color: #a1d0ad; }
 html[data-theme="dark"] .auth-shell .login-card { box-shadow: 0 20px 70px rgba(0, 0, 0, .25); }
 html[data-theme="dark"] .auth-shell .btn-primary { color: white; }
+
+/* Light-mode safety overrides for legacy dark-only utility classes on theme-adaptive surfaces */
+html[data-theme="light"] .page-content .text-white:not(.btn):not([class*="bg-"]):not([class*="from-"]),
+html[data-theme="light"] .modal .text-white:not(.btn):not([class*="bg-"]):not([class*="from-"]),
+:root:not([data-theme="dark"]) .page-content .text-white:not(.btn):not([class*="bg-"]):not([class*="from-"]),
+:root:not([data-theme="dark"]) .modal .text-white:not(.btn):not([class*="bg-"]):not([class*="from-"]) {
+  color: var(--text-primary);
+}
+
+html[data-theme="light"] .page-content .text-slate-200:not([class*="bg-"]),
+html[data-theme="light"] .page-content .text-slate-300:not([class*="bg-"]),
+html[data-theme="light"] .modal .text-slate-200:not([class*="bg-"]),
+html[data-theme="light"] .modal .text-slate-300:not([class*="bg-"]),
+:root:not([data-theme="dark"]) .page-content .text-slate-200:not([class*="bg-"]),
+:root:not([data-theme="dark"]) .page-content .text-slate-300:not([class*="bg-"]),
+:root:not([data-theme="dark"]) .modal .text-slate-200:not([class*="bg-"]),
+:root:not([data-theme="dark"]) .modal .text-slate-300:not([class*="bg-"]) {
+  color: var(--text-secondary);
+}
 @keyframes auth-slide-in { from { opacity: 0; transform: translateX(-18px); } to { opacity: 1; transform: translateX(0); } }
 @keyframes auth-card-in { from { opacity: 0; transform: translateY(14px) scale(.99); } to { opacity: 1; transform: translateY(0) scale(1); } }
 @keyframes auth-float { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-7px); } }

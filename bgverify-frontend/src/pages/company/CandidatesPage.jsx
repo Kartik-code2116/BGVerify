@@ -627,8 +627,8 @@ export default function CandidatesPage() {
             onClick={() => setSectorFilter('All Sectors')}
             className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition ${
               sectorFilter === 'All Sectors'
-                ? 'bg-primary-500 text-white shadow-md shadow-primary-500/30'
-                : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                ? 'bg-[var(--accent-blue)] text-white shadow-md'
+                : 'bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] border border-[var(--border-default)]'
             }`}
           >
             All Sectors
@@ -639,8 +639,8 @@ export default function CandidatesPage() {
               onClick={() => setSectorFilter(sec.name)}
               className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition ${
                 sectorFilter === sec.name
-                  ? 'bg-primary-500 text-white shadow-md shadow-primary-500/30'
-                  : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                  ? 'bg-[var(--accent-blue)] text-white shadow-md'
+                  : 'bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] border border-[var(--border-default)]'
               }`}
             >
               {sec.name}
