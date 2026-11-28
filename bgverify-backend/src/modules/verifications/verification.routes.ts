@@ -2,7 +2,11 @@ import { Router } from 'express';
 import { verificationController } from './verification.controller';
 import { authenticate, authorize } from '../../middleware/auth';
 import { validate } from '../../middleware/validate';
-import { createVerificationSchema, updateVerificationSchema } from './verification.validation';
+import {
+  createVerificationSchema,
+  createVerificationPackageSchema,
+  updateVerificationSchema,
+} from './verification.validation';
 
 const router = Router();
 
@@ -11,6 +15,21 @@ router.use(authenticate);
 
 // GET /api/v1/verifications/stats — dashboard stats
 router.get('/stats', verificationController.getDashboardStats);
+
+// GET /api/v1/verifications/report/:candidateId — consolidated hiring report
+router.get(
+  '/report/:candidateId',
+  authorize('admin', 'org_owner', 'hr_admin', 'hr_executive'),
+  verificationController.getHiringReport
+);
+
+// POST /api/v1/verifications/package — run role-required checks in one action
+router.post(
+  '/package',
+  authorize('admin', 'org_owner', 'hr_admin', 'hr_executive'),
+  validate(createVerificationPackageSchema),
+  verificationController.createPackage
+);
 
 // POST /api/v1/verifications — create verification request
 router.post(

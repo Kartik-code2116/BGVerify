@@ -3,7 +3,11 @@ import { Verification } from './verification.model';
 import { Candidate } from '../candidates/candidate.model';
 import { Wallet, WalletTransaction } from '../wallet/wallet.model';
 import { AuditLog } from '../audit/audit.model';
-import { CreateVerificationInput, UpdateVerificationInput } from './verification.validation';
+import {
+  CreateVerificationInput,
+  CreateVerificationPackageInput,
+  UpdateVerificationInput,
+} from './verification.validation';
 import {
   NotFoundError,
   BadRequestError,
@@ -15,6 +19,32 @@ import { playwrightBotService } from './playwrightBot.service';
 import { JobRole } from '../roles/role.model';
 import { Portal } from '../portals/portal.model';
 import { analyzeCandidateRoleFit } from './roleFitAnalyzer.service';
+import { analyzeVerificationWithLlm, synthesizeHiringReportWithLlm } from './llmAnalyzer.service';
+
+const CHECK_ALIASES: Record<string, CreateVerificationInput['verificationType']> = {
+  education: 'education',
+  employment: 'employment',
+  identity: 'identity',
+  github: 'github',
+  linkedin: 'linkedin',
+  social_media: 'social_media',
+  criminal_record: 'criminal',
+  criminal: 'criminal',
+  credit_history: 'credit_check',
+  credit_check: 'credit_check',
+  driving_license: 'driving_license',
+  address: 'address',
+  court_records: 'court_records',
+  passport: 'passport',
+  professional_certification: 'professional_certification',
+  drug_test: 'drug_test',
+  global_sanctions: 'global_sanctions',
+  reference_check: 'reference_check',
+};
+
+function normalizeCheckType(raw: string): CreateVerificationInput['verificationType'] | null {
+  return CHECK_ALIASES[String(raw || '').trim()] || null;
+}
 
 class VerificationService {
   /**
@@ -113,7 +143,9 @@ class VerificationService {
       `Verification created: ${verification._id} (${input.verificationType}) for candidate ${input.candidateId}`
     );
 
-    // Trigger autonomous verification analysis (Playwright + AI Simulation)
+    await Candidate.findByIdAndUpdate(candidate._id, { hiringStage: 'verifying' });
+
+    // Trigger autonomous verification analysis (Playwright + LLM observations)
     await this.processVerificationPipeline(verification._id.toString(), candidate, input);
 
     return verification;
@@ -160,6 +192,15 @@ class VerificationService {
         });
       }
       const roleFitAnalysis = analyzeCandidateRoleFit(candidate, matchedRole);
+      const llm = await analyzeVerificationWithLlm({
+        candidateName: `${candidate.firstName} ${candidate.lastName}`,
+        verificationType: input.verificationType,
+        result: botResult.result,
+        summary: botResult.summary,
+        fieldComparisons: botResult.fieldComparisons,
+        flags: botResult.flags,
+        roleFit: roleFitAnalysis,
+      });
 
       await Verification.findByIdAndUpdate(verificationId, {
         status: botResult.status,
@@ -172,6 +213,10 @@ class VerificationService {
           flags: botResult.flags,
           recommendedAction: botResult.recommendedAction,
           roleFitAnalysis,
+          llmObservations: llm.observations,
+          hiringRecommendation: llm.hiringRecommendation,
+          mismatchHighlights: llm.mismatchHighlights,
+          llmSource: llm.source,
         },
         botLogs: botResult.botLogs,
         evidenceScreenshotBase64: botResult.screenshotBase64,
@@ -320,6 +365,181 @@ class VerificationService {
     }
 
     return verification;
+  }
+
+  /**
+   * Run the role's required checks as one hiring package (1 BGCoin per check).
+   */
+  async createPackage(
+    input: CreateVerificationPackageInput,
+    userId: string,
+    organizationId: string
+  ) {
+    const candidate = await Candidate.findOne({
+      _id: input.candidateId,
+      organizationId,
+    });
+    if (!candidate) {
+      throw new NotFoundError('Candidate not found in your organization');
+    }
+
+    let role: any = null;
+    if (candidate.jobRoleId) {
+      role = await JobRole.findById(candidate.jobRoleId);
+    } else if (candidate.targetRole) {
+      role = await JobRole.findOne({
+        organizationId,
+        title: candidate.targetRole,
+      });
+    }
+
+    const requested = (input.checks && input.checks.length
+      ? input.checks
+      : role?.requiredChecks && role.requiredChecks.length
+        ? role.requiredChecks
+        : ['education', 'employment', 'github', 'linkedin', 'social_media']) as string[];
+
+    const uniqueTypes = Array.from(
+      new Set(requested.map(normalizeCheckType).filter(Boolean))
+    ) as CreateVerificationInput['verificationType'][];
+
+    if (uniqueTypes.length === 0) {
+      throw new BadRequestError('No valid verification checks were selected');
+    }
+
+    const created = [];
+    const skipped: Array<{ type: string; reason: string }> = [];
+
+    for (const verificationType of uniqueTypes) {
+      try {
+        const verification = await this.create(
+          {
+            candidateId: input.candidateId,
+            verificationType,
+            priority: input.priority || candidate.urgency || 'medium',
+            headless: input.headless,
+            inputData: {
+              ...(input.inputData || {}),
+              packageRun: true,
+              profileUrl:
+                verificationType === 'github'
+                  ? candidate.socialProfiles?.github
+                  : verificationType === 'linkedin'
+                    ? candidate.socialProfiles?.linkedin
+                    : verificationType === 'social_media'
+                      ? candidate.socialProfiles?.instagram ||
+                        candidate.socialProfiles?.portfolio ||
+                        candidate.socialProfiles?.github
+                      : undefined,
+            },
+          },
+          userId,
+          organizationId
+        );
+        created.push(verification);
+      } catch (err: any) {
+        skipped.push({
+          type: verificationType,
+          reason: err?.message || 'Check could not be started',
+        });
+      }
+    }
+
+    if (created.length === 0) {
+      throw new BadRequestError(
+        skipped[0]?.reason || 'Could not start the hiring verification package'
+      );
+    }
+
+    return {
+      candidateId: candidate._id,
+      checksRun: created.length,
+      bgcoinsSpent: created.length,
+      skipped,
+      verifications: created,
+    };
+  }
+
+  /**
+   * Consolidated hiring report for HR decision-making.
+   */
+  async getCandidateHiringReport(candidateId: string, organizationId?: string) {
+    const candidateQuery: any = { _id: candidateId };
+    if (organizationId) candidateQuery.organizationId = organizationId;
+
+    const candidate = await Candidate.findOne(candidateQuery);
+    if (!candidate) {
+      throw new NotFoundError('Candidate not found');
+    }
+
+    const verifications = await Verification.find({
+      candidateId: candidate._id,
+      ...(organizationId ? { organizationId } : {}),
+    })
+      .sort({ createdAt: -1 })
+      .lean();
+
+    let role: any = null;
+    if (candidate.jobRoleId) {
+      role = await JobRole.findById(candidate.jobRoleId).lean();
+    } else if (candidate.targetRole) {
+      role = await JobRole.findOne({
+        organizationId: candidate.organizationId,
+        title: candidate.targetRole,
+      }).lean();
+    }
+
+    const roleFit = candidate.roleFitAnalysis || analyzeCandidateRoleFit(candidate, role);
+    const discrepancies = verifications.flatMap((v) => {
+      const highlights = v.aiAnalysis?.mismatchHighlights || [];
+      const flags = v.aiAnalysis?.flags || [];
+      const fieldMismatches = (v.aiAnalysis?.fieldComparisons || [])
+        .filter((f) => !f.isMatch)
+        .map((f) => `${v.verificationType}: ${f.field}`);
+      return [...highlights, ...flags, ...fieldMismatches];
+    });
+
+    const uniqueDiscrepancies = Array.from(new Set(discrepancies.filter(Boolean)));
+    const llm = await synthesizeHiringReportWithLlm({
+      candidateName: `${candidate.firstName} ${candidate.lastName}`,
+      roleTitle: role?.title || candidate.targetRole || 'Open role',
+      checks: verifications.map((v) => ({
+        type: v.verificationType,
+        result: v.result,
+        status: v.status,
+        summary: v.aiAnalysis?.summary,
+      })),
+      discrepancies: uniqueDiscrepancies,
+      roleFit,
+    });
+
+    const matchCount = verifications.filter((v) => v.result === 'match').length;
+    const reviewCount = verifications.filter(
+      (v) => v.status === 'manual_review' || v.result === 'needs_review' || v.result === 'partial_match'
+    ).length;
+
+    return {
+      generatedAt: new Date().toISOString(),
+      candidate,
+      role,
+      roleFit,
+      walletImpact: {
+        checks: verifications.length,
+        bgcoinsSpent: verifications.reduce((sum, v) => sum + (v.bgcoinCost || 1), 0),
+      },
+      overview: {
+        totalChecks: verifications.length,
+        matches: matchCount,
+        needsReview: reviewCount,
+        hiringStage: candidate.hiringStage,
+        clearanceScore: candidate.clearanceScore,
+      },
+      discrepancies: uniqueDiscrepancies,
+      aiNarrative: llm.narrative,
+      hiringRecommendation: llm.recommendation,
+      llmSource: llm.source,
+      verifications,
+    };
   }
 
   /**

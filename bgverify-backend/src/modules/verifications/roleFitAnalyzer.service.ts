@@ -83,7 +83,14 @@ export function analyzeCandidateRoleFit(candidate: any, role: any): RoleFitAnaly
   const roleTitle = role?.title || candidate?.targetRole || 'General Role';
   const roleSector = role?.sector || candidate?.sector || 'General';
   const experienceLevel = role?.experienceLevel || 'entry';
-  const roleDescription = [role?.title, role?.sector, role?.department, role?.description]
+  const roleDescription = [
+    role?.title,
+    role?.sector,
+    role?.department,
+    role?.description,
+    role?.educationRequirement,
+    ...(role?.requiredSkills || []),
+  ]
     .filter(Boolean)
     .join(' ');
 
@@ -98,7 +105,13 @@ export function analyzeCandidateRoleFit(candidate: any, role: any): RoleFitAnaly
     .filter(Boolean)
     .join(' ');
 
-  const requiredSkills = extractSkillsFromText(roleDescription);
+  const explicitSkills = (role?.requiredSkills || [])
+    .map((s: string) => String(s).toLowerCase().trim())
+    .filter(Boolean);
+  const requiredSkills =
+    explicitSkills.length > 0
+      ? Array.from(new Set([...explicitSkills, ...extractSkillsFromText(roleDescription)]))
+      : extractSkillsFromText(roleDescription);
   const candidateSkills = new Set<string>([
     ...(candidate?.skills || []).map((s: string) => s.toLowerCase().trim()),
     ...extractSkillsFromText(candidateCorpus),
@@ -118,7 +131,10 @@ export function analyzeCandidateRoleFit(candidate: any, role: any): RoleFitAnaly
   // Education check
   const hasEducation = Array.isArray(candidate?.education) && candidate.education.length > 0;
   const descLower = roleDescription.toLowerCase();
-  const requiresMasters = /\b(m\.?tech|mba|master|msc|mca|postgraduate)\b/i.test(descLower);
+  const educationRequirement = String(role?.educationRequirement || '');
+  const requiresMasters = /\b(m\.?tech|mba|master|msc|mca|postgraduate)\b/i.test(
+    `${descLower} ${educationRequirement.toLowerCase()}`
+  );
   const eduText = (candidate?.education || [])
     .map((e: any) => `${e.degree || ''} ${e.fieldOfStudy || ''}`.toLowerCase())
     .join(' ');
@@ -126,7 +142,10 @@ export function analyzeCandidateRoleFit(candidate: any, role: any): RoleFitAnaly
 
   // Experience check
   const estYears = estimateExperienceYears(candidate?.employment || []);
-  const minYears = LEVEL_MIN_YEARS[experienceLevel] ?? 0;
+  const minYears =
+    typeof role?.minExperienceYears === 'number' && role.minExperienceYears > 0
+      ? role.minExperienceYears
+      : LEVEL_MIN_YEARS[experienceLevel] ?? 0;
   const experienceMatch = estYears >= minYears || (experienceLevel === 'entry' && (hasEducation || estYears >= 0));
 
   // Sector / Role Title alignment
@@ -164,7 +183,9 @@ export function analyzeCandidateRoleFit(candidate: any, role: any): RoleFitAnaly
     },
     {
       criterion: 'Academic / Degree Qualification',
-      required: requiresMasters ? 'Postgraduate / Master Degree' : 'Relevant Degree / Diploma',
+      required:
+        educationRequirement ||
+        (requiresMasters ? 'Postgraduate / Master Degree' : 'Relevant Degree / Diploma'),
       candidateHas: hasEducation
         ? candidate.education.map((e: any) => `${e.degree || 'Degree'} (${e.institution || 'Institution'})`).join(', ')
         : 'No academic record listed',

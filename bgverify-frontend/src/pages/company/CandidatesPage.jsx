@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
-import { candidateAPI, roleAPI, sectorAPI } from '../../services/api';
+import { candidateAPI, roleAPI, sectorAPI, verificationAPI } from '../../services/api';
 import SectorBadge from '../../components/SectorBadge';
 import {
   Users,
@@ -37,6 +37,7 @@ import {
   Save,
 } from 'lucide-react';
 import NewVerificationModal from '../../components/NewVerificationModal';
+import HiringReportModal from '../../components/HiringReportModal';
 import toast from 'react-hot-toast';
 
 const SECTORS = [
@@ -64,6 +65,38 @@ export default function CandidatesPage() {
   const [roleFitModal, setRoleFitModal] = useState(null);
   const [analyzingRoleFitId, setAnalyzingRoleFitId] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+  const [packageRunningId, setPackageRunningId] = useState(null);
+  const [hiringReport, setHiringReport] = useState(null);
+  const [reportLoadingId, setReportLoadingId] = useState(null);
+
+  const handleRunHiringPackage = async (candidate) => {
+    setPackageRunningId(candidate._id);
+    try {
+      const res = await verificationAPI.createPackage({
+        candidateId: candidate._id,
+        priority: candidate.urgency || 'medium',
+        headless: true,
+      });
+      toast.success(res.data?.message || 'Hiring package started');
+      loadCandidates();
+    } catch (err) {
+      toast.error(err.response?.data?.error?.message || 'Could not start hiring package');
+    } finally {
+      setPackageRunningId(null);
+    }
+  };
+
+  const handleOpenHiringReport = async (candidate) => {
+    setReportLoadingId(candidate._id);
+    try {
+      const res = await verificationAPI.getHiringReport(candidate._id);
+      setHiringReport(res.data.data);
+    } catch (err) {
+      toast.error(err.response?.data?.error?.message || 'Could not load hiring report');
+    } finally {
+      setReportLoadingId(null);
+    }
+  };
 
   const handleAnalyzeRoleFit = async (candidate) => {
     setAnalyzingRoleFitId(candidate._id);
@@ -897,12 +930,31 @@ export default function CandidatesPage() {
                           </button>
 
                           <button
+                            onClick={() => handleRunHiringPackage(c)}
+                            disabled={packageRunningId === c._id}
+                            className="btn btn-primary btn-sm"
+                            style={{ fontSize: '12px', padding: '4px 10px' }}
+                            title="Run all required checks for this hiring role (1 BGCoin each)"
+                          >
+                            <Zap size={13} />
+                            {packageRunningId === c._id ? 'Running…' : 'Run package'}
+                          </button>
+                          <button
+                            onClick={() => handleOpenHiringReport(c)}
+                            disabled={reportLoadingId === c._id}
+                            className="btn btn-secondary btn-sm"
+                            style={{ fontSize: '12px', padding: '4px 10px' }}
+                          >
+                            <FileCheck2 size={13} />
+                            {reportLoadingId === c._id ? 'Report…' : 'Report'}
+                          </button>
+                          <button
                             onClick={() => setSelectedCandidateForVerif(c._id)}
                             className="btn btn-secondary btn-sm"
                             style={{ fontSize: '12px', padding: '4px 10px' }}
                           >
                             <ShieldCheck size={13} color="#38bdf8" />
-                            Verify
+                            Single check
                           </button>
                         </div>
                       </td>
@@ -2233,6 +2285,12 @@ export default function CandidatesPage() {
           onSuccess={loadCandidates}
         />
       )}
+
+      <HiringReportModal
+        isOpen={!!hiringReport}
+        report={hiringReport}
+        onClose={() => setHiringReport(null)}
+      />
 
       {/* Role Fit & Resume vs Job Requirement Modal */}
       {roleFitModal && (

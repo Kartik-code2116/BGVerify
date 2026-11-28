@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Outlet, NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useNotifications } from '../context/NotificationContext';
@@ -21,6 +21,9 @@ import {
   CheckCircle2,
   AlertTriangle,
   Trash2,
+  ArrowLeftRight,
+  PanelLeft,
+  GripVertical,
 } from 'lucide-react';
 import ThemeToggle from '../components/ThemeToggle';
 
@@ -54,8 +57,57 @@ export default function DashboardLayout() {
   const { notifications, unreadCount, markAsRead, markAllRead, clearAll } = useNotifications();
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [sidebarClosed, setSidebarClosed] = useState(() => localStorage.getItem('bgverify_sidebar_closed') === 'true');
+  const [sidebarSide, setSidebarSide] = useState(() => localStorage.getItem('bgverify_sidebar_side') || 'left');
+  const [sidebarWidth, setSidebarWidth] = useState(() => {
+    const saved = parseInt(localStorage.getItem('bgverify_sidebar_width') || '272', 10);
+    return Number.isFinite(saved) ? Math.min(400, Math.max(210, saved)) : 272;
+  });
+  const [isResizing, setIsResizing] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
+
+  useEffect(() => {
+    localStorage.setItem('bgverify_sidebar_closed', String(sidebarClosed));
+  }, [sidebarClosed]);
+
+  useEffect(() => {
+    localStorage.setItem('bgverify_sidebar_side', sidebarSide);
+  }, [sidebarSide]);
+
+  useEffect(() => {
+    localStorage.setItem('bgverify_sidebar_width', String(sidebarWidth));
+  }, [sidebarWidth]);
+
+  useEffect(() => {
+    if (!isResizing) return;
+    const handleMouseMove = (e) => {
+      const nextWidth =
+        sidebarSide === 'left'
+          ? e.clientX
+          : window.innerWidth - e.clientX;
+      setSidebarWidth(Math.min(400, Math.max(210, nextWidth)));
+    };
+    const handleMouseUp = () => setIsResizing(false);
+    window.addEventListener('mousemove', handleMouseMove);
+    window.addEventListener('mouseup', handleMouseUp);
+    return () => {
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mouseup', handleMouseUp);
+    };
+  }, [isResizing, sidebarSide]);
+
+  const handleHeaderDragStart = (e) => {
+    if (e.target.closest('button')) return;
+    const startX = e.clientX;
+    const onMouseUp = (upEvent) => {
+      window.removeEventListener('mouseup', onMouseUp);
+      if (Math.abs(upEvent.clientX - startX) > 60) {
+        setSidebarSide(upEvent.clientX > window.innerWidth / 2 ? 'right' : 'left');
+      }
+    };
+    window.addEventListener('mouseup', onMouseUp);
+  };
 
   const role = isAdmin ? 'admin' : isCompany ? 'company' : 'candidate';
   const items = navItems[role] || [];
@@ -74,7 +126,7 @@ export default function DashboardLayout() {
   const badge = getRoleBadge();
 
   return (
-    <div className="dashboard-layout">
+    <div className="dashboard-layout" style={{ '--sidebar-width': `${sidebarWidth}px` }}>
       {/* Sidebar Overlay for mobile */}
       {sidebarOpen && (
         <div
@@ -84,8 +136,21 @@ export default function DashboardLayout() {
       )}
 
       {/* Sidebar */}
-      <aside className={`sidebar ${sidebarOpen ? 'sidebar-open' : ''}`}>
-        <div className="sidebar-header">
+      <aside
+        className={`sidebar ${sidebarSide === 'right' ? 'sidebar-right' : ''} ${sidebarClosed ? 'sidebar-closed' : ''} ${sidebarOpen ? 'sidebar-open' : ''}`}
+      >
+        <div
+          className={`sidebar-resize-handle ${isResizing ? 'active' : ''}`}
+          onMouseDown={() => setIsResizing(true)}
+          title="Drag to resize sidebar width"
+        />
+
+        <div
+          className="sidebar-header"
+          onMouseDown={handleHeaderDragStart}
+          style={{ cursor: 'grab' }}
+          title="Drag header left/right to move sidebar"
+        >
           <div className="sidebar-logo">
             <div className="logo-icon">
               <Shield size={24} />
@@ -95,12 +160,29 @@ export default function DashboardLayout() {
               <span className="logo-sub">.ai</span>
             </div>
           </div>
-          <button
-            className="sidebar-close-btn"
-            onClick={() => setSidebarOpen(false)}
-          >
-            <X size={20} />
-          </button>
+          <div className="sidebar-header-actions">
+            <button
+              type="button"
+              className="sidebar-icon-btn"
+              onClick={() => setSidebarSide((s) => (s === 'left' ? 'right' : 'left'))}
+              title={`Move sidebar to ${sidebarSide === 'left' ? 'right' : 'left'}`}
+              aria-label="Move sidebar side"
+            >
+              <ArrowLeftRight size={14} />
+            </button>
+            <button
+              type="button"
+              className="sidebar-close-btn"
+              onClick={() => {
+                setSidebarOpen(false);
+                setSidebarClosed(true);
+              }}
+              title="Close sidebar"
+              aria-label="Close sidebar"
+            >
+              <X size={16} />
+            </button>
+          </div>
         </div>
 
         <nav className="sidebar-nav">
@@ -137,16 +219,38 @@ export default function DashboardLayout() {
       </aside>
 
       {/* Main Content */}
-      <div className="main-wrapper">
+      <div
+        className="main-wrapper"
+        style={{
+          marginLeft: sidebarClosed || sidebarSide === 'right' ? 0 : `${sidebarWidth}px`,
+          marginRight: sidebarClosed || sidebarSide === 'left' ? 0 : `${sidebarWidth}px`,
+        }}
+      >
         {/* Top Header */}
         <header className="top-header">
           <div className="header-left">
             <button
+              type="button"
               className="mobile-menu-btn"
-              onClick={() => setSidebarOpen(true)}
+              onClick={() => {
+                setSidebarClosed(false);
+                setSidebarOpen(true);
+              }}
+              title="Open menu"
             >
               <Menu size={22} />
             </button>
+            {sidebarClosed && (
+              <button
+                type="button"
+                className="sidebar-toggle-btn"
+                onClick={() => setSidebarClosed(false)}
+                title="Open sidebar"
+                aria-label="Open sidebar"
+              >
+                <PanelLeft size={18} />
+              </button>
+            )}
             <div className="search-bar">
               <Search size={18} />
               <input type="text" placeholder="Search verifications, candidates..." />

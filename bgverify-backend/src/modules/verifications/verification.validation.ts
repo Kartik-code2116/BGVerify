@@ -7,6 +7,7 @@ export const createVerificationSchema = z.object({
     'court_records', 'social_media', 'passport', 'driving_license',
     'professional_certification', 'drug_test', 'credit_check',
     'global_sanctions', 'reference_check',
+    'github', 'linkedin',
   ]),
   priority: z.enum(['low', 'medium', 'high', 'urgent']).optional(),
   inputData: z.record(z.any()).optional(),
@@ -26,5 +27,14 @@ export const updateVerificationSchema = z.object({
   reviewerNotes: z.string().optional(),
 });
 
+export const createVerificationPackageSchema = z.object({
+  candidateId: z.string().min(1, 'Candidate ID is required'),
+  checks: z.array(z.string()).optional(),
+  priority: z.enum(['low', 'medium', 'high', 'urgent']).optional(),
+  headless: z.boolean().optional(),
+  inputData: z.record(z.any()).optional(),
+});
+
 export type CreateVerificationInput = z.infer<typeof createVerificationSchema>;
 export type UpdateVerificationInput = z.infer<typeof updateVerificationSchema>;
+export type CreateVerificationPackageInput = z.infer<typeof createVerificationPackageSchema>;

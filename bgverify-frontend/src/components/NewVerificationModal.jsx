@@ -4,16 +4,18 @@ import { X, ShieldCheck, Coins, Bot, Sparkles, Building, GraduationCap, Hash, Ca
 import toast from 'react-hot-toast';
 
 const verificationTypes = [
-  { value: 'education', label: 'Education Verification (University / Board)' },
-  { value: 'employment', label: 'Employment Verification (Past Company / EPFO)' },
-  { value: 'identity', label: 'Identity Verification (Aadhaar / PAN)' },
-  { value: 'criminal', label: 'Criminal & Police Records Check' },
-  { value: 'address', label: 'Physical Address Check' },
-  { value: 'court_records', label: 'Court & Legal Case Records' },
-  { value: 'social_media', label: 'Social & Developer Profiles (LinkedIn / GitHub / Instagram)' },
-  { value: 'passport', label: 'Passport Validation' },
-  { value: 'credit_check', label: 'Credit History Check' },
-  { value: 'reference_check', label: 'Professional Reference Check' },
+  { value: 'education', label: 'Education (DigiLocker / NAD — permitted share or sandbox)' },
+  { value: 'employment', label: 'Previous employment verification' },
+  { value: 'github', label: 'GitHub public profile' },
+  { value: 'linkedin', label: 'LinkedIn public profile' },
+  { value: 'social_media', label: 'Public social / portfolio check' },
+  { value: 'identity', label: 'Identity (candidate-provided Aadhaar / PAN)' },
+  { value: 'criminal', label: 'Criminal & police records (sandbox)' },
+  { value: 'address', label: 'Physical address check' },
+  { value: 'court_records', label: 'Court & legal case records' },
+  { value: 'passport', label: 'Passport validation' },
+  { value: 'credit_check', label: 'Credit history check' },
+  { value: 'reference_check', label: 'Professional reference check' },
 ];
 
 export default function NewVerificationModal({ isOpen, onClose, onSuccess, initialCandidateId }) {
@@ -29,6 +31,7 @@ export default function NewVerificationModal({ isOpen, onClose, onSuccess, initi
   const [selectedPortalName, setSelectedPortalName] = useState('');
   const [selectedPortalUrl, setSelectedPortalUrl] = useState('');
   const [isCustomPortal, setIsCustomPortal] = useState(false);
+  const [runPackage, setRunPackage] = useState(false);
 
   const [formData, setFormData] = useState({
     candidateId: initialCandidateId || '',
@@ -151,10 +154,18 @@ export default function NewVerificationModal({ isOpen, onClose, onSuccess, initi
         inputData.company = formData.company;
         inputData.designation = formData.designation;
         inputData.employeeId = formData.employeeId;
-      } else if (formData.verificationType === 'social_media') {
-        inputData.platform = formData.socialPlatform || 'GitHub';
+      } else if (['social_media', 'github', 'linkedin'].includes(formData.verificationType)) {
+        inputData.platform =
+          formData.verificationType === 'github'
+            ? 'GitHub'
+            : formData.verificationType === 'linkedin'
+              ? 'LinkedIn'
+              : (formData.socialPlatform || 'GitHub');
         inputData.profileUrl = formData.profileUrl || selectedPortalUrl || '';
         inputData.profileHandle = formData.profileUrl || '';
+      } else if (formData.verificationType === 'education' && formData.nadShareUrl) {
+        inputData.nadShareUrl = formData.nadShareUrl;
+        inputData.portalUrl = formData.nadShareUrl;
       } else if (formData.idNumber) {
         inputData.idNumber = formData.idNumber;
       }
@@ -169,22 +180,37 @@ export default function NewVerificationModal({ isOpen, onClose, onSuccess, initi
         inputData.portalUrl = selectedPortalUrl;
       }
 
-      await verificationAPI.create({
-        candidateId: formData.candidateId,
-        verificationType: formData.verificationType,
-        priority: formData.priority,
-        headless: !liveBrowserMode,
-        inputData: {
-          ...inputData,
-          simulateDiscrepancy,
+      if (runPackage) {
+        await verificationAPI.createPackage({
+          candidateId: formData.candidateId,
+          priority: formData.priority,
           headless: !liveBrowserMode,
-        },
-      });
+          inputData: {
+            ...inputData,
+            simulateDiscrepancy,
+            headless: !liveBrowserMode,
+          },
+        });
+      } else {
+        await verificationAPI.create({
+          candidateId: formData.candidateId,
+          verificationType: formData.verificationType,
+          priority: formData.priority,
+          headless: !liveBrowserMode,
+          inputData: {
+            ...inputData,
+            simulateDiscrepancy,
+            headless: !liveBrowserMode,
+          },
+        });
+      }
 
       toast.success(
-        liveBrowserMode
-          ? '🚀 Playwright Chromium window launched & verification executed!'
-          : '✅ Verification check dispatched & Playwright bot query completed!'
+        runPackage
+          ? 'Hiring package started — 1 BGCoin per required check. Open the hiring report when checks finish.'
+          : liveBrowserMode
+            ? 'Playwright window launched and the check completed.'
+            : 'Verification check dispatched and Playwright bot completed.'
       );
       if (onSuccess) onSuccess();
       onClose();
@@ -245,8 +271,37 @@ export default function NewVerificationModal({ isOpen, onClose, onSuccess, initi
                 <Coins size={18} />
                 <span>Standard Charge: <strong>1 BGCoin</strong></span>
               </div>
-              <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>Atomic deduction from org wallet</span>
+              <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
+                {runPackage ? '1 BGCoin per required role check' : 'Atomic deduction from org wallet'}
+              </span>
             </div>
+
+            <label
+              style={{
+                display: 'flex',
+                gap: 10,
+                alignItems: 'flex-start',
+                padding: '12px 14px',
+                borderRadius: 12,
+                border: runPackage ? '1px solid rgba(56, 189, 248, 0.45)' : '1px solid var(--border-default)',
+                background: runPackage ? 'rgba(56, 189, 248, 0.08)' : 'var(--bg-elevated)',
+                marginBottom: 16,
+                cursor: 'pointer',
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={runPackage}
+                onChange={(e) => setRunPackage(e.target.checked)}
+                style={{ marginTop: 3 }}
+              />
+              <div>
+                <div style={{ fontSize: 13, fontWeight: 700 }}>Run full hiring package</div>
+                <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
+                  One click runs the role’s required checks (education, employment, GitHub, LinkedIn, public social) instead of a single type.
+                </div>
+              </div>
+            </label>
 
             <div className="form-group">
               <label className="form-label">Select Candidate / Student *</label>
@@ -440,6 +495,16 @@ export default function NewVerificationModal({ isOpen, onClose, onSuccess, initi
                     onChange={(e) => setFormData({ ...formData, endYear: e.target.value })}
                   />
                 </div>
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label className="form-label">Permitted DigiLocker / NAD share URL (optional)</label>
+                  <input
+                    type="url"
+                    className="form-input"
+                    placeholder="Paste a candidate-shared public certificate URL — login portals are not automated"
+                    value={formData.nadShareUrl || ''}
+                    onChange={(e) => setFormData({ ...formData, nadShareUrl: e.target.value })}
+                  />
+                </div>
               </div>
             )}
 
@@ -507,7 +572,7 @@ export default function NewVerificationModal({ isOpen, onClose, onSuccess, initi
               </div>
             )}
 
-            {formData.verificationType === 'social_media' && (
+            {['social_media', 'github', 'linkedin'].includes(formData.verificationType) && (
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: '12px' }}>
                 <div className="form-group">
                   <label className="form-label">Platform</label>

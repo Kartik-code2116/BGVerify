@@ -43,13 +43,16 @@ const COLOR_OPTIONS = [
 ];
 
 const CHECK_OPTIONS = [
-  { id: 'education', label: '🎓 Education & University Check', desc: 'Degree, Roll/PRN number check' },
-  { id: 'employment', label: '💼 Employment History Check', desc: 'Previous tenure & designations' },
-  { id: 'identity', label: '🆔 National ID (Aadhaar / PAN)', desc: 'Government database match' },
-  { id: 'criminal_record', label: '🛡️ Criminal Record Verification', desc: 'Court record search' },
-  { id: 'credit_history', label: '💳 Credit & Financial Risk Check', desc: 'CIBIL & debt default check' },
+  { id: 'education', label: '🎓 Education (DigiLocker / NAD)', desc: 'Degree via permitted NAD share or sandbox registrar' },
+  { id: 'employment', label: '💼 Previous employment', desc: 'Tenure, designation, employer records' },
+  { id: 'github', label: '💻 GitHub public profile', desc: 'Public repos, handle, activity' },
+  { id: 'linkedin', label: '🔗 LinkedIn public profile', desc: 'Public headline, experience claims' },
+  { id: 'social_media', label: '🌐 Public social / portfolio', desc: 'Instagram, portfolio, or other public URLs' },
+  { id: 'identity', label: '🆔 National ID (Aadhaar / PAN)', desc: 'Candidate-provided ID cross-check' },
+  { id: 'criminal_record', label: '🛡️ Criminal Record Verification', desc: 'Court record search (sandbox)' },
+  { id: 'credit_history', label: '💳 Credit & Financial Risk Check', desc: 'CIBIL-style risk check (sandbox)' },
   { id: 'driving_license', label: '🚗 Commercial Driving License', desc: 'RTO records lookup' },
-  { id: 'address', label: '📍 Physical Address Verification', desc: 'Geo-tagged residency verification' },
+  { id: 'address', label: '📍 Physical Address Verification', desc: 'Address confirmation' },
 ];
 
 const PRESET_TEMPLATES = [
@@ -62,7 +65,10 @@ const PRESET_TEMPLATES = [
     experienceLevel: 'senior',
     locationType: 'hybrid',
     location: 'Bangalore / Remote',
-    requiredChecks: ['education', 'employment', 'identity'],
+    requiredChecks: ['education', 'employment', 'github', 'linkedin', 'social_media'],
+    requiredSkills: ['React', 'Node.js', 'TypeScript', 'MongoDB'],
+    educationRequirement: 'B.Tech / B.E. in Computer Science or related field',
+    minExperienceYears: 3,
     description: 'Urgent hiring for full stack AI platform engineer. Immediate 24h background clearance required.',
   },
   {
@@ -74,7 +80,10 @@ const PRESET_TEMPLATES = [
     experienceLevel: 'mid',
     locationType: 'onsite',
     location: 'Mumbai BKC',
-    requiredChecks: ['education', 'employment', 'identity', 'criminal_record', 'credit_history'],
+    requiredChecks: ['education', 'employment', 'linkedin', 'identity', 'criminal_record', 'credit_history'],
+    requiredSkills: ['KYC', 'AML', 'Excel', 'Risk analysis'],
+    educationRequirement: 'MBA / M.Com / CA preferred',
+    minExperienceYears: 2,
     description: 'Mandatory CIBIL, credit history, criminal record and degree verification required.',
   },
   {
@@ -86,7 +95,10 @@ const PRESET_TEMPLATES = [
     experienceLevel: 'mid',
     locationType: 'onsite',
     location: 'Navi Mumbai Hub',
-    requiredChecks: ['identity', 'criminal_record', 'driving_license'],
+    requiredChecks: ['identity', 'employment', 'criminal_record', 'driving_license'],
+    requiredSkills: ['Fleet', 'Logistics', 'Warehouse'],
+    educationRequirement: 'Diploma or any graduate',
+    minExperienceYears: 2,
     description: 'Urgent 24h check required for warehouse & dispatch shift operations.',
   },
   {
@@ -98,7 +110,10 @@ const PRESET_TEMPLATES = [
     experienceLevel: 'mid',
     locationType: 'onsite',
     location: 'Pune Tech Center',
-    requiredChecks: ['education', 'identity', 'employment'],
+    requiredChecks: ['education', 'identity', 'employment', 'linkedin'],
+    requiredSkills: ['Clinical', 'Diagnostics', 'HIPAA'],
+    educationRequirement: 'B.Sc / M.Sc in Medical Lab Technology',
+    minExperienceYears: 2,
     description: 'Healthcare diagnostics accreditation and credential check required.',
   },
 ];
@@ -125,7 +140,10 @@ export default function HiringRolesPage() {
     experienceLevel: 'mid',
     locationType: 'hybrid',
     location: '',
-    requiredChecks: ['education', 'employment', 'identity'],
+    requiredChecks: ['education', 'employment', 'github', 'linkedin', 'social_media'],
+    requiredSkillsText: '',
+    educationRequirement: '',
+    minExperienceYears: 0,
     targetJoiningDate: '',
     description: '',
   });
@@ -262,7 +280,10 @@ export default function HiringRolesPage() {
       experienceLevel: 'mid',
       locationType: 'hybrid',
       location: '',
-      requiredChecks: ['education', 'employment', 'identity'],
+      requiredChecks: ['education', 'employment', 'github', 'linkedin', 'social_media'],
+      requiredSkillsText: '',
+      educationRequirement: '',
+      minExperienceYears: 0,
       targetJoiningDate: '',
       description: '',
     });
@@ -280,7 +301,10 @@ export default function HiringRolesPage() {
       experienceLevel: role.experienceLevel || 'mid',
       locationType: role.locationType || 'hybrid',
       location: role.location || '',
-      requiredChecks: role.requiredChecks || ['education', 'employment', 'identity'],
+      requiredChecks: role.requiredChecks || ['education', 'employment', 'github', 'linkedin', 'social_media'],
+      requiredSkillsText: (role.requiredSkills || []).join(', '),
+      educationRequirement: role.educationRequirement || '',
+      minExperienceYears: role.minExperienceYears || 0,
       targetJoiningDate: role.targetJoiningDate ? new Date(role.targetJoiningDate).toISOString().split('T')[0] : '',
       description: role.description || '',
     });
@@ -294,12 +318,22 @@ export default function HiringRolesPage() {
       return;
     }
 
+    const payload = {
+      ...formData,
+      requiredSkills: (formData.requiredSkillsText || '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean),
+      minExperienceYears: Number(formData.minExperienceYears) || 0,
+    };
+    delete payload.requiredSkillsText;
+
     try {
       if (editingRoleId) {
-        await roleAPI.update(editingRoleId, formData);
+        await roleAPI.update(editingRoleId, payload);
         toast.success(`Role "${formData.title}" updated successfully!`);
       } else {
-        await roleAPI.create(formData);
+        await roleAPI.create(payload);
         toast.success(`Hiring role "${formData.title}" created successfully!`);
       }
       setShowRoleModal(false);
@@ -313,6 +347,9 @@ export default function HiringRolesPage() {
     setEditingRoleId(null);
     setFormData({
       ...tpl,
+      requiredSkillsText: (tpl.requiredSkills || []).join(', '),
+      educationRequirement: tpl.educationRequirement || '',
+      minExperienceYears: tpl.minExperienceYears || 0,
       targetJoiningDate: new Date(Date.now() + 86400000 * 7).toISOString().split('T')[0],
     });
     setShowRoleModal(true);
@@ -756,13 +793,17 @@ export default function HiringRolesPage() {
                           key={chk}
                           className="px-2 py-0.5 rounded text-[10px] font-medium bg-slate-800 text-slate-300 border border-slate-700"
                         >
-                          {chk === 'education' && '🎓 Education'}
+                          {chk === 'education' && '🎓 Education / NAD'}
                           {chk === 'employment' && '💼 Employment'}
+                          {chk === 'github' && '💻 GitHub'}
+                          {chk === 'linkedin' && '🔗 LinkedIn'}
+                          {chk === 'social_media' && '🌐 Social'}
                           {chk === 'identity' && '🆔 ID Verification'}
                           {chk === 'criminal_record' && '🛡️ Criminal Record'}
                           {chk === 'credit_history' && '💳 Credit History'}
                           {chk === 'driving_license' && '🚗 Driving License'}
                           {chk === 'address' && '📍 Address'}
+                          {!['education', 'employment', 'github', 'linkedin', 'social_media', 'identity', 'criminal_record', 'credit_history', 'driving_license', 'address'].includes(chk) && chk}
                         </span>
                       ))}
                     </div>
@@ -974,6 +1015,40 @@ export default function HiringRolesPage() {
                       />
                     </div>
                   </div>
+                </div>
+
+                <div className="grid-2">
+                  <div className="form-group">
+                    <label className="form-label">Educational qualifications</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. B.Tech CS, MBA Finance"
+                      value={formData.educationRequirement || ''}
+                      onChange={(e) => setFormData({ ...formData, educationRequirement: e.target.value })}
+                      className="form-input"
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">Minimum experience (years)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={formData.minExperienceYears ?? 0}
+                      onChange={(e) => setFormData({ ...formData, minExperienceYears: parseInt(e.target.value) || 0 })}
+                      className="form-input"
+                    />
+                  </div>
+                </div>
+
+                <div className="form-group">
+                  <label className="form-label">Required skills (comma separated)</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. React, Node.js, TypeScript, MongoDB"
+                    value={formData.requiredSkillsText || ''}
+                    onChange={(e) => setFormData({ ...formData, requiredSkillsText: e.target.value })}
+                    className="form-input"
+                  />
                 </div>
 
                 {/* Mandatory Checks Checkbox Group */}

@@ -11,6 +11,9 @@ export interface IJobRole extends Document {
   locationType: 'remote' | 'hybrid' | 'onsite';
   location?: string;
   requiredChecks: string[];
+  requiredSkills: string[];
+  educationRequirement?: string;
+  minExperienceYears?: number;
   targetJoiningDate?: Date;
   status: 'active' | 'paused' | 'closed';
   description?: string;
@@ -71,7 +74,21 @@ const jobRoleSchema = new Schema<IJobRole>(
     },
     requiredChecks: {
       type: [String],
-      default: ['education', 'employment', 'identity'],
+      default: ['education', 'employment', 'github', 'linkedin', 'social_media'],
+    },
+    requiredSkills: {
+      type: [String],
+      default: [],
+    },
+    educationRequirement: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    minExperienceYears: {
+      type: Number,
+      min: 0,
+      default: 0,
     },
     targetJoiningDate: {
       type: Date,

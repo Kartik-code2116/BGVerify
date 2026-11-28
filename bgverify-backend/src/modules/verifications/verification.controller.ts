@@ -81,6 +81,37 @@ class VerificationController {
     }
   }
 
+  async createPackage(req: AuthRequest, res: Response, next: NextFunction) {
+    try {
+      const result = await verificationService.createPackage(
+        req.body,
+        req.user!.id,
+        req.user!.organizationId!
+      );
+      res.status(201).json({
+        success: true,
+        message: `Hiring package started: ${result.checksRun} check(s), ${result.bgcoinsSpent} BGCoin(s) used`,
+        data: result,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async getHiringReport(req: AuthRequest, res: Response, next: NextFunction) {
+    try {
+      const organizationId =
+        req.user!.role === 'admin' ? undefined : req.user!.organizationId!;
+      const report = await verificationService.getCandidateHiringReport(
+        req.params.candidateId,
+        organizationId
+      );
+      res.status(200).json({ success: true, data: report });
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async rerunBot(req: AuthRequest, res: Response, next: NextFunction) {
     try {
       const organizationId = req.user!.role === 'admin' ? null : req.user!.organizationId!;

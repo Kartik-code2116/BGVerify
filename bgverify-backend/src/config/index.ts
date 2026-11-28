@@ -37,6 +37,12 @@ const config = {
       1000: parseInt(process.env.BGCOIN_PRICE_1000 || '80000', 10),
     },
   },
+
+  llm: {
+    apiKey: process.env.LLM_API_KEY || process.env.OPENAI_API_KEY || '',
+    baseUrl: process.env.LLM_BASE_URL || 'https://api.openai.com/v1',
+    model: process.env.LLM_MODEL || 'gpt-4o-mini',
+  },
 } as const;
 
 export default config;

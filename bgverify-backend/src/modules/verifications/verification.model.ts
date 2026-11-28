@@ -14,7 +14,9 @@ export type VerificationType =
   | 'drug_test'
   | 'credit_check'
   | 'global_sanctions'
-  | 'reference_check';
+  | 'reference_check'
+  | 'github'
+  | 'linkedin';
 
 export type VerificationStatus =
   | 'pending'
@@ -66,6 +68,10 @@ export interface IVerification extends Document {
     flags: string[];
     recommendedAction: string;
     roleFitAnalysis?: Record<string, any>;
+    llmObservations?: string;
+    hiringRecommendation?: string;
+    mismatchHighlights?: string[];
+    llmSource?: 'llm' | 'heuristic';
   };
   reviewerNotes?: string;
   reviewedBy?: mongoose.Types.ObjectId;
@@ -120,6 +126,8 @@ const verificationSchema = new Schema<IVerification>(
         'credit_check',
         'global_sanctions',
         'reference_check',
+        'github',
+        'linkedin',
       ],
       required: true,
     },
@@ -190,6 +198,10 @@ const verificationSchema = new Schema<IVerification>(
       flags: [String],
       recommendedAction: String,
       roleFitAnalysis: Schema.Types.Mixed,
+      llmObservations: String,
+      hiringRecommendation: String,
+      mismatchHighlights: [String],
+      llmSource: { type: String, enum: ['llm', 'heuristic'] },
     },
     reviewerNotes: String,
     reviewedBy: {

@@ -85,20 +85,23 @@ export class PlaywrightBotService {
       const isDiscrepancy = Boolean(inputData.simulateDiscrepancy);
 
       const portalName = inputData.portalName || (
-        verificationType === 'education' ? 'National Academic Registrar Clearinghouse (NAD)' :
-        verificationType === 'employment' ? 'Corporate Employment Verification Clearinghouse' :
-        verificationType === 'identity' ? 'National Identity & Legal Citizen Registry' :
-        verificationType === 'social_media' ? 'Developer & Social Profile Verifier (GitHub / LinkedIn / Instagram)' :
-        'Public Records & Judicial Clearinghouse'
+        verificationType === 'education' ? 'DigiLocker / NAD academic share (permitted link or sandbox docket)' :
+        verificationType === 'employment' ? 'Previous employer verification (permitted records / sandbox docket)' :
+        verificationType === 'identity' ? 'Identity document cross-check (candidate-provided credentials)' :
+        verificationType === 'github' ? 'GitHub public profile' :
+        verificationType === 'linkedin' ? 'LinkedIn public profile' :
+        verificationType === 'social_media' ? 'Public social / portfolio profile' :
+        'Public records sandbox clearinghouse'
       );
 
-      let portalUrl = inputData.profileUrl || inputData.portalUrl || (
-        verificationType === 'education' ? 'https://nad.digitallocker.gov.in/academic/verify' :
-        verificationType === 'employment' ? 'https://unifiedportal-mem.epfindia.gov.in/service-history' :
-        verificationType === 'identity' ? 'https://myaadhaar.uidai.gov.in/verify-identity' :
-        verificationType === 'social_media'
-          ? (candidate.socialProfiles?.github || candidate.socialProfiles?.linkedin || candidate.socialProfiles?.instagram || 'https://github.com')
-          : 'https://services.ecourts.gov.in/cases'
+      let portalUrl = inputData.profileUrl || inputData.portalUrl || inputData.nadShareUrl || (
+        verificationType === 'github'
+          ? (candidate.socialProfiles?.github || '')
+          : verificationType === 'linkedin'
+            ? (candidate.socialProfiles?.linkedin || '')
+            : verificationType === 'social_media'
+              ? (candidate.socialProfiles?.instagram || candidate.socialProfiles?.portfolio || candidate.socialProfiles?.github || candidate.socialProfiles?.linkedin || '')
+              : ''
       );
 
       log(`Target verification portal: "${portalName}" [${portalUrl}]`);
@@ -229,10 +232,12 @@ export class PlaywrightBotService {
           portalName,
           portalUrl,
         });
-      } else if (verificationType === 'social_media') {
+      } else if (verificationType === 'social_media' || verificationType === 'github' || verificationType === 'linkedin') {
         const platform =
           inputData.platform ||
-          (portalUrl.includes('github.com') ? 'GitHub' :
+          (verificationType === 'github' ? 'GitHub' :
+           verificationType === 'linkedin' ? 'LinkedIn' :
+           portalUrl.includes('github.com') ? 'GitHub' :
            portalUrl.includes('linkedin.com') ? 'LinkedIn' :
            portalUrl.includes('instagram.com') ? 'Instagram' : 'Social / Developer Profile');
         const rawHandle =
@@ -361,7 +366,27 @@ export class PlaywrightBotService {
       let liveWebSuccess = false;
       let screenshotBuffer: Buffer | null = null;
 
-      if (portalUrl && (portalUrl.startsWith('http://') || portalUrl.startsWith('https://'))) {
+      const loginWalledHosts = [
+        'myaadhaar.uidai.gov.in',
+        'uidai.gov.in',
+        'unifiedportal-mem.epfindia.gov.in',
+        'nad.digitallocker.gov.in',
+        'digitallocker.gov.in',
+      ];
+      const isLoginWalledGovHost = (() => {
+        try {
+          const host = new URL(portalUrl).hostname.replace(/^www\./, '');
+          return loginWalledHosts.some((h) => host === h || host.endsWith(`.${h}`));
+        } catch {
+          return false;
+        }
+      })();
+      const allowLiveNav =
+        Boolean(portalUrl) &&
+        (portalUrl.startsWith('http://') || portalUrl.startsWith('https://')) &&
+        (!isLoginWalledGovHost || Boolean(inputData.nadShareUrl) || Boolean(portal));
+
+      if (allowLiveNav) {
         try {
           log(`Navigating directly to live target portal: ${portalUrl}...`);
           const navResp = await page.goto(portalUrl, {
@@ -372,7 +397,9 @@ export class PlaywrightBotService {
           log(`Connected to live web portal! HTTP Status: ${statusCode}`);
           liveWebSuccess = true;
 
-          await page.waitForTimeout(verificationType === 'social_media' ? 2500 : 1000);
+          await page.waitForTimeout(
+            ['social_media', 'github', 'linkedin'].includes(verificationType) ? 2500 : 1000
+          );
 
           // Deep DOM Inspection: Check if the live site returned a 404, server error, or error document
           const pageInfo = await page.evaluate(() => {
@@ -429,7 +456,13 @@ export class PlaywrightBotService {
             fullTextLower.includes("account doesn't exist") ||
             fullTextLower.includes('not registered');
 
-          if (verificationType === 'social_media' && !is404 && !isServerError && !isForbidden && !isInitialRecordNotFound) {
+          if (
+            ['social_media', 'github', 'linkedin'].includes(verificationType) &&
+            !is404 &&
+            !isServerError &&
+            !isForbidden &&
+            !isInitialRecordNotFound
+          ) {
             const extractedHeader = pageInfo.ogTitle || pageInfo.h1Text || pageInfo.title || 'Active Profile';
             log(`Live profile confirmed! Extracted profile header: "${extractedHeader}"`);
             fieldComparisons.push({

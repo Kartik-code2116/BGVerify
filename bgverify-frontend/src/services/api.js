@@ -53,6 +53,8 @@ export const authAPI = {
 // ─── Verification Service ────────────────────────────────
 export const verificationAPI = {
   create: (data) => api.post('/verifications', data),
+  createPackage: (data) => api.post('/verifications/package', data),
+  getHiringReport: (candidateId) => api.get(`/verifications/report/${candidateId}`),
   list: (params) => api.get('/verifications', { params }),
   getById: (id) => api.get(`/verifications/${id}`),
   update: (id, data) => api.patch(`/verifications/${id}`, data),
