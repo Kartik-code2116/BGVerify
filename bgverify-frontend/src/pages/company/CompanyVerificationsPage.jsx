@@ -76,6 +76,7 @@ export default function CompanyVerificationsPage() {
           <option value="education">Education</option>
           <option value="identity">Identity</option>
           <option value="criminal">Criminal Check</option>
+          <option value="social_media">Social & Developer Profiles</option>
           <option value="address">Address Check</option>
           <option value="credit_check">Credit Check</option>
         </select>

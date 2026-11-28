@@ -438,6 +438,7 @@ export default function VerifyPortalsPage() {
             { id: 'employment', label: `Employment (${categoryCounts.employment || 0})` },
             { id: 'identity', label: `Identity & KYC (${categoryCounts.identity || 0})` },
             { id: 'criminal', label: `Court & Police (${categoryCounts.criminal || 0})` },
+            { id: 'social_media', label: `Social & Dev (${categoryCounts.social_media || 0})` },
             { id: 'custom', label: `Custom (${categoryCounts.custom || 0})` },
           ].map((cat) => (
             <button
@@ -924,6 +925,7 @@ export default function VerifyPortalsPage() {
                     <option value="employment">Employment Verification</option>
                     <option value="identity">Identity & KYC Verification</option>
                     <option value="criminal">Court & Criminal Records</option>
+                    <option value="social_media">Social & Developer Profiles (LinkedIn / GitHub / Instagram)</option>
                     <option value="custom">Custom Organization Portal</option>
                   </select>
                 </div>

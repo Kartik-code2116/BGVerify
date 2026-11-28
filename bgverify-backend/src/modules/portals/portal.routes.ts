@@ -26,7 +26,7 @@ const DEFAULT_PORTALS = [
 
 const createPortalSchema = z.object({
   name: z.string().min(2),
-  category: z.enum(['education', 'employment', 'identity', 'criminal', 'custom']).default('education'),
+  category: z.enum(['education', 'employment', 'identity', 'criminal', 'social_media', 'custom']).default('education'),
   loginUrl: z.string().url(),
   searchUrl: z.string().url(),
   username: z.string().min(1),

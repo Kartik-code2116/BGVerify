@@ -47,6 +47,15 @@ export interface ICandidate extends Document {
   jobRoleId?: mongoose.Types.ObjectId;
   hiringStage?: 'applied' | 'verifying' | 'cleared' | 'flagged' | 'hired' | 'rejected';
   clearanceScore?: number;
+  skills?: string[];
+  resumeSummary?: string;
+  socialProfiles?: {
+    linkedin?: string;
+    github?: string;
+    instagram?: string;
+    portfolio?: string;
+  };
+  roleFitAnalysis?: Record<string, any>;
   documents?: Array<{
     documentType: string;
     fileName: string;
@@ -184,6 +193,23 @@ const candidateSchema = new Schema<ICandidate>(
     clearanceScore: {
       type: Number,
       default: 0,
+    },
+    skills: {
+      type: [String],
+      default: [],
+    },
+    resumeSummary: {
+      type: String,
+      trim: true,
+    },
+    socialProfiles: {
+      linkedin: { type: String, trim: true },
+      github: { type: String, trim: true },
+      instagram: { type: String, trim: true },
+      portfolio: { type: String, trim: true },
+    },
+    roleFitAnalysis: {
+      type: Schema.Types.Mixed,
     },
     documents: [
       {

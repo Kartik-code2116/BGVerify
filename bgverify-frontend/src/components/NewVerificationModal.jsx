@@ -10,6 +10,7 @@ const verificationTypes = [
   { value: 'criminal', label: 'Criminal & Police Records Check' },
   { value: 'address', label: 'Physical Address Check' },
   { value: 'court_records', label: 'Court & Legal Case Records' },
+  { value: 'social_media', label: 'Social & Developer Profiles (LinkedIn / GitHub / Instagram)' },
   { value: 'passport', label: 'Passport Validation' },
   { value: 'credit_check', label: 'Credit History Check' },
   { value: 'reference_check', label: 'Professional Reference Check' },
@@ -148,6 +149,10 @@ export default function NewVerificationModal({ isOpen, onClose, onSuccess, initi
         inputData.company = formData.company;
         inputData.designation = formData.designation;
         inputData.employeeId = formData.employeeId;
+      } else if (formData.verificationType === 'social_media') {
+        inputData.platform = formData.socialPlatform || 'GitHub';
+        inputData.profileUrl = formData.profileUrl || selectedPortalUrl || '';
+        inputData.profileHandle = formData.profileUrl || '';
       } else if (formData.idNumber) {
         inputData.idNumber = formData.idNumber;
       }
@@ -494,6 +499,34 @@ export default function NewVerificationModal({ isOpen, onClose, onSuccess, initi
                   value={formData.idNumber}
                   onChange={(e) => setFormData({ ...formData, idNumber: e.target.value })}
                 />
+              </div>
+            )}
+
+            {formData.verificationType === 'social_media' && (
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: '12px' }}>
+                <div className="form-group">
+                  <label className="form-label">Platform</label>
+                  <select
+                    className="form-select"
+                    value={formData.socialPlatform || 'GitHub'}
+                    onChange={(e) => setFormData({ ...formData, socialPlatform: e.target.value })}
+                  >
+                    <option value="GitHub">GitHub</option>
+                    <option value="LinkedIn">LinkedIn</option>
+                    <option value="Instagram">Instagram</option>
+                    <option value="Portfolio">Portfolio / Website</option>
+                  </select>
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Candidate Profile URL / Username</label>
+                  <input
+                    type="text"
+                    className="form-input"
+                    placeholder="e.g. https://github.com/username"
+                    value={formData.profileUrl || ''}
+                    onChange={(e) => setFormData({ ...formData, profileUrl: e.target.value })}
+                  />
+                </div>
               </div>
             )}
 

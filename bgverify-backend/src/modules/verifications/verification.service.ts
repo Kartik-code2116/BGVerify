@@ -12,6 +12,8 @@ import {
 } from '../../utils/errors';
 import { logger } from '../../utils/logger';
 import { playwrightBotService } from './playwrightBot.service';
+import { JobRole } from '../roles/role.model';
+import { analyzeCandidateRoleFit } from './roleFitAnalyzer.service';
 
 class VerificationService {
   /**
@@ -134,6 +136,18 @@ class VerificationService {
         headless: input.headless !== undefined ? input.headless : true,
       });
 
+      // Analyze candidate resume/profile against JobRole specifications & role notes
+      let matchedRole: any = null;
+      if (candidate.jobRoleId) {
+        matchedRole = await JobRole.findById(candidate.jobRoleId);
+      } else if (candidate.targetRole) {
+        matchedRole = await JobRole.findOne({
+          organizationId: candidate.organizationId,
+          title: candidate.targetRole,
+        });
+      }
+      const roleFitAnalysis = analyzeCandidateRoleFit(candidate, matchedRole);
+
       await Verification.findByIdAndUpdate(verificationId, {
         status: botResult.status,
         result: botResult.result,
@@ -144,6 +158,7 @@ class VerificationService {
           fieldComparisons: botResult.fieldComparisons,
           flags: botResult.flags,
           recommendedAction: botResult.recommendedAction,
+          roleFitAnalysis,
         },
         botLogs: botResult.botLogs,
         evidenceScreenshotBase64: botResult.screenshotBase64,
@@ -156,6 +171,10 @@ class VerificationService {
           ocrResults: [`Playwright DOM extraction completed for ${candidate.firstName} ${candidate.lastName}`],
         },
       });
+
+      if (candidate._id || candidate.id) {
+        await Candidate.findByIdAndUpdate(candidate._id || candidate.id, { roleFitAnalysis });
+      }
 
       logger.info(`Playwright verification finished for ${verificationId}: ${botResult.status} / ${botResult.result}`);
 

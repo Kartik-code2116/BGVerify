@@ -517,6 +517,64 @@ export default function EvidenceViewerModal({ verification, isOpen, onClose, onU
                 )}
               </div>
 
+              {/* Resume & Candidate Details vs. Job Role Specifications */}
+              {ai.roleFitAnalysis && (
+                <div
+                  style={{
+                    background: 'var(--bg-elevated)',
+                    borderRadius: '12px',
+                    padding: '16px',
+                    border: '1px solid var(--border-default)',
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', flexWrap: 'wrap', gap: '8px' }}>
+                    <h5 style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-primary)', margin: 0 }}>
+                      Resume & Profile vs. Job Role Specifications ({ai.roleFitAnalysis.roleTitle})
+                    </h5>
+                    <span
+                      style={{
+                        fontSize: '12px',
+                        fontWeight: 700,
+                        padding: '3px 10px',
+                        borderRadius: '999px',
+                        background: ai.roleFitAnalysis.fitScore >= 75 ? 'rgba(16, 185, 129, 0.16)' : 'rgba(245, 158, 11, 0.16)',
+                        color: ai.roleFitAnalysis.fitScore >= 75 ? '#10b981' : '#f59e0b',
+                        border: `1px solid ${ai.roleFitAnalysis.fitScore >= 75 ? 'rgba(16, 185, 129, 0.35)' : 'rgba(245, 158, 11, 0.35)'}`,
+                      }}
+                    >
+                      {ai.roleFitAnalysis.fitScore}% Fit • {ai.roleFitAnalysis.verdict}
+                    </span>
+                  </div>
+                  <p style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '10px' }}>
+                    {ai.roleFitAnalysis.summary}
+                  </p>
+                  {ai.roleFitAnalysis.criteriaComparisons?.length > 0 && (
+                    <div style={{ display: 'grid', gap: '6px' }}>
+                      {ai.roleFitAnalysis.criteriaComparisons.map((c, idx) => (
+                        <div
+                          key={idx}
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            gap: '12px',
+                            fontSize: '12px',
+                            padding: '6px 10px',
+                            borderRadius: '8px',
+                            background: 'var(--bg-card)',
+                            border: '1px solid var(--border-subtle)',
+                          }}
+                        >
+                          <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{c.criterion}</span>
+                          <span style={{ color: c.isMatch ? '#10b981' : '#f59e0b', fontWeight: 600 }}>
+                            {c.isMatch ? '✓' : '⚠'} {c.candidateHas}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
               {/* Real Evidence Screenshot Captured by Playwright */}
               {activeVerification.evidenceScreenshotBase64 && (
                 <div

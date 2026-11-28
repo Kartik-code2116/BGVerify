@@ -65,6 +65,7 @@ export interface IVerification extends Document {
     }>;
     flags: string[];
     recommendedAction: string;
+    roleFitAnalysis?: Record<string, any>;
   };
   reviewerNotes?: string;
   reviewedBy?: mongoose.Types.ObjectId;
@@ -188,6 +189,7 @@ const verificationSchema = new Schema<IVerification>(
       ],
       flags: [String],
       recommendedAction: String,
+      roleFitAnalysis: Schema.Types.Mixed,
     },
     reviewerNotes: String,
     reviewedBy: {

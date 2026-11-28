@@ -70,6 +70,7 @@ export const candidateAPI = {
   uploadDocument: (id, data) => api.post(`/candidates/${id}/documents`, data),
   uploadSelfie: (id, data) => api.post(`/candidates/${id}/selfie`, data),
   parseResume: (data) => api.post('/candidates/parse-resume', data),
+  analyzeRoleFit: (id, data = {}) => api.post(`/candidates/${id}/analyze-role-fit`, data),
   updateHiringStage: (id, stage, notes) => api.patch(`/candidates/${id}/hiring-stage`, { stage, notes }),
   update: (id, data) => api.patch(`/candidates/${id}`, data),
   delete: (id) => api.delete(`/candidates/${id}`),

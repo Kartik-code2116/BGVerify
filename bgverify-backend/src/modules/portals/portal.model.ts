@@ -2,7 +2,7 @@ import mongoose, { Document, Schema } from 'mongoose';
 
 export interface IPortal extends Document {
   name: string;
-  category: 'education' | 'employment' | 'identity' | 'criminal' | 'custom';
+  category: 'education' | 'employment' | 'identity' | 'criminal' | 'social_media' | 'custom';
   loginUrl: string;
   searchUrl: string;
   username: string;
@@ -29,7 +29,7 @@ const PortalSchema = new Schema<IPortal>(
     name: { type: String, required: true, trim: true },
     category: {
       type: String,
-      enum: ['education', 'employment', 'identity', 'criminal', 'custom'],
+      enum: ['education', 'employment', 'identity', 'criminal', 'social_media', 'custom'],
       default: 'education',
     },
     loginUrl: { type: String, required: true, trim: true },

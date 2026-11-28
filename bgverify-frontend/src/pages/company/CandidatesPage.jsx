@@ -61,7 +61,28 @@ export default function CandidatesPage() {
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [activeFormTab, setActiveFormTab] = useState('resume'); // 'resume' | 'role' | 'personal' | 'academic' | 'employment'
   const [selectedCandidateForVerif, setSelectedCandidateForVerif] = useState(null);
+  const [roleFitModal, setRoleFitModal] = useState(null);
+  const [analyzingRoleFitId, setAnalyzingRoleFitId] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+
+  const handleAnalyzeRoleFit = async (candidate) => {
+    setAnalyzingRoleFitId(candidate._id);
+    try {
+      const res = await candidateAPI.analyzeRoleFit(candidate._id, {
+        jobRoleId: candidate.jobRoleId || undefined,
+      });
+      setRoleFitModal({
+        candidateName: `${candidate.firstName} ${candidate.lastName}`,
+        analysis: res.data.data,
+      });
+      loadCandidates();
+    } catch (err) {
+      console.error(err);
+      toast.error('Failed to analyze role fit');
+    } finally {
+      setAnalyzingRoleFitId(null);
+    }
+  };
 
   // Edit Candidate Modal State
   const [editingCandidate, setEditingCandidate] = useState(null);
@@ -829,6 +850,17 @@ export default function CandidatesPage() {
                               Hire Now
                             </button>
                           )}
+
+                          <button
+                            onClick={() => handleAnalyzeRoleFit(c)}
+                            disabled={analyzingRoleFitId === c._id}
+                            className="btn btn-secondary btn-sm"
+                            style={{ fontSize: '12px', padding: '4px 8px', display: 'flex', alignItems: 'center', gap: '4px' }}
+                            title="Analyze resume & profile against Job Role requirements"
+                          >
+                            <Sparkles size={12} color="#10b981" />
+                            {analyzingRoleFitId === c._id ? 'Analyzing...' : (c.roleFitAnalysis?.fitScore ? `${c.roleFitAnalysis.fitScore}% Fit` : 'Role Fit')}
+                          </button>
 
                           <button
                             onClick={() => handleOpenEditCandidate(c)}
@@ -2085,6 +2117,77 @@ export default function CandidatesPage() {
           initialCandidateId={selectedCandidateForVerif}
           onSuccess={loadCandidates}
         />
+      )}
+
+      {/* Role Fit & Resume vs Job Requirement Modal */}
+      {roleFitModal && (
+        <div className="modal-overlay" onClick={() => setRoleFitModal(null)}>
+          <div className="modal" style={{ maxWidth: '640px' }} onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <div>
+                <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 700, color: 'var(--text-primary)' }}>
+                  Role Fit Analysis — {roleFitModal.candidateName}
+                </h3>
+                <p style={{ margin: '2px 0 0', fontSize: '12px', color: 'var(--text-secondary)' }}>
+                  Target Role: {roleFitModal.analysis.roleTitle} ({roleFitModal.analysis.roleSector})
+                </p>
+              </div>
+              <button className="modal-close" onClick={() => setRoleFitModal(null)}>
+                <X size={18} />
+              </button>
+            </div>
+            <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 14px', borderRadius: '10px', background: 'var(--bg-elevated)', border: '1px solid var(--border-default)' }}>
+                <div>
+                  <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Overall Role Match</div>
+                  <div style={{ fontSize: '22px', fontWeight: 800, color: roleFitModal.analysis.fitScore >= 75 ? '#10b981' : '#f59e0b' }}>
+                    {roleFitModal.analysis.fitScore}% — {roleFitModal.analysis.verdict}
+                  </div>
+                </div>
+                <div style={{ fontSize: '12px', color: 'var(--text-secondary)', maxWidth: '340px', textAlign: 'right' }}>
+                  {roleFitModal.analysis.summary}
+                </div>
+              </div>
+
+              {roleFitModal.analysis.criteriaComparisons?.length > 0 && (
+                <div style={{ display: 'grid', gap: '8px' }}>
+                  {roleFitModal.analysis.criteriaComparisons.map((item, i) => (
+                    <div key={i} style={{ padding: '10px 12px', borderRadius: '8px', background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)', display: 'flex', justifyContent: 'space-between', gap: '12px', fontSize: '12px' }}>
+                      <div>
+                        <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{item.criterion}</div>
+                        <div style={{ color: 'var(--text-muted)', marginTop: '2px' }}>Required: {item.required}</div>
+                      </div>
+                      <div style={{ textAlign: 'right', color: item.isMatch ? '#10b981' : '#f59e0b', fontWeight: 600 }}>
+                        {item.isMatch ? '✓ Match' : '⚠ Gap'}
+                        <div style={{ color: 'var(--text-secondary)', fontWeight: 400, marginTop: '2px' }}>{item.candidateHas}</div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {(roleFitModal.analysis.matchedSkills?.length > 0 || roleFitModal.analysis.missingSkills?.length > 0) && (
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                  <div style={{ padding: '10px 12px', borderRadius: '8px', background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}>
+                    <div style={{ fontSize: '11px', fontWeight: 700, color: '#10b981', marginBottom: '6px' }}>MATCHED SKILLS</div>
+                    <div style={{ fontSize: '12px', color: 'var(--text-primary)' }}>
+                      {roleFitModal.analysis.matchedSkills?.length > 0 ? roleFitModal.analysis.matchedSkills.join(', ') : 'None matched yet'}
+                    </div>
+                  </div>
+                  <div style={{ padding: '10px 12px', borderRadius: '8px', background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}>
+                    <div style={{ fontSize: '11px', fontWeight: 700, color: '#f59e0b', marginBottom: '6px' }}>MISSING / GAP SKILLS</div>
+                    <div style={{ fontSize: '12px', color: 'var(--text-primary)' }}>
+                      {roleFitModal.analysis.missingSkills?.length > 0 ? roleFitModal.analysis.missingSkills.join(', ') : 'No skill gaps detected'}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+            <div className="modal-footer">
+              <button className="btn btn-secondary" onClick={() => setRoleFitModal(null)}>Close</button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

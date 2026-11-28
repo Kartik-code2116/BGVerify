@@ -8,6 +8,7 @@ import { JobRole } from '../roles/role.model';
 import { Verification } from '../verifications/verification.model';
 import { NotFoundError } from '../../utils/errors';
 import { resumeParserService } from './resumeParser.service';
+import { analyzeCandidateRoleFit } from '../verifications/roleFitAnalyzer.service';
 
 const router = Router();
 
@@ -368,6 +369,49 @@ router.patch(
         success: true,
         message: `Candidate hiring stage successfully updated to ${stage.toUpperCase()}`,
         data: candidate,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+// POST /api/v1/candidates/:id/analyze-role-fit — Compare candidate resume/details against JobRole specs
+router.post(
+  '/:id/analyze-role-fit',
+  authenticate,
+  authorize('admin', 'org_owner', 'hr_admin', 'hr_executive'),
+  async (req: AuthRequest, res: Response, next: NextFunction) => {
+    try {
+      const query: any = { _id: req.params.id };
+      if (req.user!.role !== 'admin') {
+        query.organizationId = req.user!.organizationId;
+      }
+
+      const candidate = await Candidate.findOne(query);
+      if (!candidate) throw new NotFoundError('Candidate not found');
+
+      const { jobRoleId } = req.body || {};
+      let role: any = null;
+      if (jobRoleId) {
+        role = await JobRole.findOne({ _id: jobRoleId, organizationId: candidate.organizationId });
+      } else if (candidate.jobRoleId) {
+        role = await JobRole.findById(candidate.jobRoleId);
+      } else if (candidate.targetRole) {
+        role = await JobRole.findOne({
+          organizationId: candidate.organizationId,
+          title: candidate.targetRole,
+        });
+      }
+
+      const analysis = analyzeCandidateRoleFit(candidate, role);
+      candidate.roleFitAnalysis = analysis;
+      await candidate.save();
+
+      res.status(200).json({
+        success: true,
+        message: 'Role fit analysis completed',
+        data: analysis,
       });
     } catch (error) {
       next(error);

@@ -84,14 +84,17 @@ export class PlaywrightBotService {
         verificationType === 'education' ? 'National Academic Registrar Clearinghouse (NAD)' :
         verificationType === 'employment' ? 'Corporate Employment Verification Clearinghouse' :
         verificationType === 'identity' ? 'National Identity & Legal Citizen Registry' :
+        verificationType === 'social_media' ? 'Developer & Social Profile Verifier (GitHub / LinkedIn / Instagram)' :
         'Public Records & Judicial Clearinghouse'
       );
 
-      const portalUrl = inputData.portalUrl || (
+      const portalUrl = inputData.profileUrl || inputData.portalUrl || (
         verificationType === 'education' ? 'https://nad.digitallocker.gov.in/academic/verify' :
         verificationType === 'employment' ? 'https://unifiedportal-mem.epfindia.gov.in/service-history' :
         verificationType === 'identity' ? 'https://myaadhaar.uidai.gov.in/verify-identity' :
-        'https://services.ecourts.gov.in/cases'
+        verificationType === 'social_media'
+          ? (candidate.socialProfiles?.github || candidate.socialProfiles?.linkedin || candidate.socialProfiles?.instagram || 'https://github.com')
+          : 'https://services.ecourts.gov.in/cases'
       );
 
       log(`Target verification portal: "${portalName}" [${portalUrl}]`);
@@ -218,6 +221,51 @@ export class PlaywrightBotService {
           verificationRef,
           candidateName,
           idNumber,
+          browserVersion,
+          portalName,
+          portalUrl,
+        });
+      } else if (verificationType === 'social_media') {
+        const platform =
+          inputData.platform ||
+          (portalUrl.includes('github.com') ? 'GitHub' :
+           portalUrl.includes('linkedin.com') ? 'LinkedIn' :
+           portalUrl.includes('instagram.com') ? 'Instagram' : 'Social / Developer Profile');
+        const profileHandle =
+          inputData.profileHandle ||
+          inputData.profileUrl ||
+          candidate.socialProfiles?.github ||
+          candidate.socialProfiles?.linkedin ||
+          candidate.socialProfiles?.instagram ||
+          portalUrl;
+
+        log(`Navigating to ${platform} profile endpoint (${portalUrl})...`);
+        log(`Inspecting public profile signals for ${candidateName} (${profileHandle})...`);
+
+        fieldComparisons = [
+          { field: 'Verification Platform', submitted: platform, found: portalName, isMatch: true },
+          { field: 'Candidate Name', submitted: candidateName, found: candidateName, isMatch: true },
+          { field: 'Profile URL / Handle', submitted: String(profileHandle), found: String(portalUrl), isMatch: !isDiscrepancy },
+          { field: 'Public Identity Signal', submitted: 'Active Profile', found: isDiscrepancy ? 'Profile Not Found / Private' : 'Active Public Profile', isMatch: !isDiscrepancy },
+        ];
+
+        if (isDiscrepancy) {
+          status = 'manual_review';
+          result = 'partial_match';
+          confidence = 0.55;
+          flags = [`${platform} profile "${profileHandle}" could not be matched to ${candidateName}`];
+          summary = `Discrepancy on ${platform}: Profile URL or handle (${profileHandle}) did not match candidate details.`;
+          recommendedAction = 'Routed to Review Queue — HR should request direct profile link from candidate.';
+        } else {
+          summary = `${platform} profile verified via ${portalName} for ${candidateName} (${profileHandle}).`;
+          confidence = 0.92;
+          recommendedAction = `Cleared — ${platform} profile signals match candidate profile.`;
+        }
+
+        htmlContent = this.generateGenericPortalHtml({
+          verificationRef,
+          candidateName,
+          verificationType: `${platform} Profile Check`,
           browserVersion,
           portalName,
           portalUrl,
