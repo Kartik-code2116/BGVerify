@@ -27,6 +27,7 @@ const DEFAULT_PORTALS = [
 const createPortalSchema = z.object({
   name: z.string().min(2),
   category: z.enum(['education', 'employment', 'identity', 'criminal', 'social_media', 'custom']).default('education'),
+  authMethod: z.enum(['credentials', 'public_search', 'api_key', 'interactive_sso']).default('credentials'),
   loginUrl: z.string().url(),
   searchUrl: z.string().url(),
   username: z.string().min(1),
@@ -185,7 +186,9 @@ router.post(
           username: portal.username,
           password: portal.password,
           email: portal.email,
+          apiKey: portal.apiKey,
           category: portal.category,
+          authMethod: portal.authMethod || 'credentials',
         },
         headless,
       });

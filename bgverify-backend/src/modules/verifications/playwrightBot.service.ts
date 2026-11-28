@@ -936,7 +936,9 @@ export class PlaywrightBotService {
       username: string;
       password?: string;
       email?: string;
+      apiKey?: string;
       category?: string;
+      authMethod?: 'credentials' | 'public_search' | 'api_key' | 'interactive_sso';
     };
     headless?: boolean;
   }): Promise<{
@@ -994,10 +996,49 @@ export class PlaywrightBotService {
       let loginVerified = false;
       let failureReason = '';
       let screenshotBase64 = '';
+      const authMethod = portal.authMethod || 'credentials';
 
-      if (portal.loginUrl && (portal.loginUrl.startsWith('http://') || portal.loginUrl.startsWith('https://'))) {
+      log(`Authentication method configured: [${authMethod}]`);
+
+      // Strategy 1: API Key / Bearer Token verification
+      if (authMethod === 'api_key') {
+        const endpoint = portal.searchUrl || portal.loginUrl;
+        if (!portal.apiKey) {
+          failureReason = 'API Key auth selected, but no API Key is configured on this portal.';
+          log(`[API Key Check Failed] ${failureReason}`);
+        } else {
+          try {
+            const resp = await page.request.get(endpoint, {
+              headers: {
+                Authorization: `Bearer ${portal.apiKey}`,
+                'x-api-key': portal.apiKey,
+              },
+              timeout: 12000,
+            });
+            const code = resp.status();
+            log(`API endpoint [${endpoint}] responded with HTTP ${code}`);
+            if (code >= 200 && code < 400) {
+              loginVerified = true;
+              livePageSuccess = true;
+            } else {
+              failureReason = `API endpoint rejected key with HTTP ${code}.`;
+            }
+          } catch (apiErr: any) {
+            failureReason = `API request failed: ${apiErr.message}`;
+            log(`[API Key Check Failed] ${failureReason}`);
+          }
+        }
+      }
+
+      const targetNavUrl = authMethod === 'public_search' ? (portal.searchUrl || portal.loginUrl) : portal.loginUrl;
+
+      if (
+        authMethod !== 'api_key' &&
+        targetNavUrl &&
+        (targetNavUrl.startsWith('http://') || targetNavUrl.startsWith('https://'))
+      ) {
         try {
-          const response = await page.goto(portal.loginUrl, {
+          const response = await page.goto(targetNavUrl, {
             waitUntil: 'domcontentloaded',
             timeout: 15000,
           });
@@ -1018,223 +1059,299 @@ export class PlaywrightBotService {
             testPageInfo.body.includes('404 not found') ||
             testPageInfo.body.includes('page not found')
           ) {
-            failureReason = `Target login URL returned HTTP ${status} (Not Found or Server Error).`;
+            failureReason = `Target URL returned HTTP ${status} (Not Found or Server Error).`;
             log(`[Live Web Alert] ${failureReason}`);
             livePageSuccess = false;
           } else {
             livePageSuccess = true;
           }
 
-          await page.waitForSelector('input[type="password"]', { timeout: 5000 }).catch(() => {});
-          await page.waitForTimeout(800);
-
-          // Smart Form Field Detection: Locate Username / Email field on the real webpage
-          const userSelectors = [
-            'input[type="email"]',
-            'input[name*="user" i]',
-            'input[name*="login" i]',
-            'input[name*="email" i]',
-            'input[id*="user" i]',
-            'input[id*="login" i]',
-            'input[id*="email" i]',
-            'input[placeholder*="user" i]',
-            'input[placeholder*="email" i]',
-            'input[placeholder*="username" i]',
-            'input[autocomplete="username"]',
-            'input[type="text"]',
-          ];
-
-          let userInput = null;
-          let matchedUserSel = '';
-          for (const sel of userSelectors) {
-            const el = await page.$(sel);
-            if (el && (await el.isVisible())) {
-              userInput = el;
-              matchedUserSel = sel;
-              break;
+          // Strategy 2: Public Search / Profile URL (no login form required)
+          if (authMethod === 'public_search') {
+            if (livePageSuccess) {
+              loginVerified = true;
+              log(`✓ Public Search / Profile URL verified (${status} OK) — no login required.`);
             }
-          }
-
-          if (userInput) {
-            await userInput.evaluate((el: any) => {
-              el.style.outline = '3px solid #38bdf8';
-              el.style.boxShadow = '0 0 15px rgba(56, 189, 248, 0.7)';
-              el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            });
-            await userInput.click();
-            await userInput.fill('');
-            await userInput.type(portal.username, { delay: 40 });
-            log(`Found live login input field [${matchedUserSel}] — Typed username: "${portal.username}"`);
           } else {
-            log(`Form inspection: No standard single-line username field found on initial DOM view.`);
-          }
+            // Strategy 3 & 4: Credentials / Interactive SSO (Domain Adapters + Smart Email vs Username)
+            let hostname = '';
+            try {
+              hostname = new URL(targetNavUrl).hostname.toLowerCase();
+            } catch (_) {}
 
-          // Smart Form Field Detection: Locate Password field on the real webpage
-          const passSelectors = [
-            'input[type="password"]',
-            'input[name*="pass" i]',
-            'input[id*="pass" i]',
-            'input[placeholder*="pass" i]',
-            'input[autocomplete="current-password"]',
-          ];
+            const domainAdapter = hostname.includes('linkedin.com')
+              ? {
+                  name: 'LinkedIn',
+                  preferEmail: true,
+                  userSelectors: ['input#username', 'input[name="session_key"]', 'input[type="email"]'],
+                  passSelectors: ['input#password', 'input[name="session_password"]', 'input[type="password"]'],
+                  submitSelectors: ['button[type="submit"]', 'button:has-text("Sign in")'],
+                }
+              : hostname.includes('github.com')
+                ? {
+                    name: 'GitHub',
+                    preferEmail: false,
+                    userSelectors: ['input#login_field', 'input[name="login"]'],
+                    passSelectors: ['input#password', 'input[name="password"]'],
+                    submitSelectors: ['input[name="commit"]', 'button[type="submit"]'],
+                  }
+                : hostname.includes('instagram.com')
+                  ? {
+                      name: 'Instagram',
+                      preferEmail: false,
+                      userSelectors: ['input[name="username"]', 'input[name*="email" i]', 'input[type="text"]'],
+                      passSelectors: ['input[name="password"]', 'input[type="password"]'],
+                      submitSelectors: ['button[type="submit"]', '[role="button"]:has-text("Log in")'],
+                    }
+                  : null;
 
-          let passInput = null;
-          let matchedPassSel = '';
-          for (const sel of passSelectors) {
-            const el = await page.$(sel);
-            if (el && (await el.isVisible())) {
-              passInput = el;
-              matchedPassSel = sel;
-              break;
+            if (domainAdapter) {
+              log(`Matched domain adapter: [${domainAdapter.name}]`);
             }
-          }
 
-          if (passInput) {
-            await passInput.evaluate((el: any) => {
-              el.style.outline = '3px solid #10b981';
-              el.style.boxShadow = '0 0 15px rgba(16, 185, 129, 0.7)';
-            });
-            await passInput.click();
-            await passInput.fill('');
-            const passwordToType = portal.password || 'SecurePortalPass#2026';
-            await passInput.type(passwordToType, { delay: 40 });
-            log(`Found live password input field [${matchedPassSel}] — Typed stored password`);
-          }
+            await page.waitForSelector('input[type="password"]', { timeout: 5000 }).catch(() => {});
+            await page.waitForTimeout(800);
 
-          if (!headless) {
-            await page.waitForTimeout(1000);
-          }
+            const genericUserSelectors = [
+              'input[type="email"]',
+              'input[name*="user" i]',
+              'input[name*="login" i]',
+              'input[name*="email" i]',
+              'input[id*="user" i]',
+              'input[id*="login" i]',
+              'input[id*="email" i]',
+              'input[placeholder*="user" i]',
+              'input[placeholder*="email" i]',
+              'input[placeholder*="username" i]',
+              'input[autocomplete="username"]',
+              'input[type="text"]',
+            ];
 
-          // Locate live Submit button
-          const submitSelectors = [
-            'button[type="submit"]',
-            'input[type="submit"]',
-            'button:has-text("Sign in")',
-            'button:has-text("Log in")',
-            'button:has-text("Login")',
-            'button:has-text("Sign In")',
-            'button:has-text("Log In")',
-            'button:has-text("Submit")',
-            '[role="button"]:has-text("Log in")',
-            '[role="button"]:has-text("Log In")',
-            '[role="button"]:has-text("Login")',
-            '[role="button"]:has-text("Sign in")',
-          ];
+            const userSelectors = domainAdapter
+              ? [...domainAdapter.userSelectors, ...genericUserSelectors]
+              : genericUserSelectors;
 
-          let submitClicked = false;
-          for (const sel of submitSelectors) {
-            const el = await page.$(sel);
-            if (el && (await el.isVisible())) {
-              const isDisabled = await el.isDisabled().catch(() => false);
-              const ariaDisabled = await el.getAttribute('aria-disabled').catch(() => null);
-              if (isDisabled || ariaDisabled === 'true') {
-                continue;
+            let userInput = null;
+            let matchedUserSel = '';
+            for (const sel of userSelectors) {
+              const el = await page.$(sel);
+              if (el && (await el.isVisible())) {
+                userInput = el;
+                matchedUserSel = sel;
+                break;
               }
-              await el.evaluate((b: any) => {
-                b.style.outline = '3px solid #6366f1';
-                b.style.boxShadow = '0 0 15px rgba(99, 102, 241, 0.7)';
+            }
+
+            if (userInput) {
+              const looksLikeEmailField =
+                Boolean(domainAdapter?.preferEmail) ||
+                matchedUserSel.toLowerCase().includes('email') ||
+                (await userInput.getAttribute('type').catch(() => '')) === 'email';
+              const identifierToType =
+                looksLikeEmailField && portal.email ? portal.email : (portal.username || portal.email || '');
+
+              await userInput.evaluate((el: any) => {
+                el.style.outline = '3px solid #38bdf8';
+                el.style.boxShadow = '0 0 15px rgba(56, 189, 248, 0.7)';
+                el.scrollIntoView({ behavior: 'smooth', block: 'center' });
               });
-              log(`Found authentication submit button [${sel}]. Executing live click dispatch...`);
-              await el.click().catch(() => {});
-              log(`Dispatched authentication credentials to live portal gateway`);
-              submitClicked = true;
-              await page
-                .waitForFunction(
-                  () => {
-                    const body = (document.body ? document.body.innerText : '').toLowerCase();
-                    const hasPass = Array.from(document.querySelectorAll('input[type="password"]')).some(
-                      (el: any) => el.offsetParent !== null
-                    );
-                    return (
-                      !hasPass ||
-                      body.includes('save your login info') ||
-                      body.includes('messages') ||
-                      Boolean(document.querySelector('svg[aria-label="Home"], svg[aria-label="Search"], a[href*="/direct/"]'))
-                    );
-                  },
-                  { timeout: 6000 }
-                )
-                .catch(() => {});
-              await page.waitForTimeout(1000);
-              break;
-            }
-          }
-
-          // Fallback for React/SPA forms (e.g. Instagram) where submit is triggered via Enter key
-          if (!submitClicked && passInput) {
-            log(`Submit button disabled or SPA-managed — pressing Enter on password field...`);
-            await passInput.press('Enter').catch(() => {});
-            submitClicked = true;
-            await page.waitForTimeout(4000);
-          }
-
-          // Verify whether login actually succeeded on the live page
-          if (livePageSuccess) {
-            if (!userInput || !passInput) {
-              loginVerified = false;
-              failureReason = 'Login form fields (username/password) were not found on the login page.';
-              log(`[Login Check Failed] ${failureReason}`);
-            } else if (!submitClicked) {
-              loginVerified = false;
-              failureReason = 'Login submit button could not be clicked or remained disabled.';
-              log(`[Login Check Failed] ${failureReason}`);
+              await userInput.click();
+              await userInput.fill('');
+              await userInput.type(identifierToType, { delay: 40 });
+              log(
+                `Found live login input [${matchedUserSel}] — Typed ${looksLikeEmailField && portal.email ? 'email' : 'username'}: "${identifierToType}"`
+              );
             } else {
-              const postLoginState = await page.evaluate(() => {
-                const body = (document.body ? document.body.innerText : '').toLowerCase();
-                const hasPassField = Array.from(document.querySelectorAll('input[type="password"]')).some(
-                  (el: any) => el.offsetParent !== null
-                );
-                const hasLoggedInNav = Boolean(
-                  document.querySelector('svg[aria-label="Home"], svg[aria-label="Search"], svg[aria-label="Direct"], a[href*="/direct/"], nav a[href="/"]')
-                );
-                return { body, hasPassField, hasLoggedInNav, url: window.location.href };
-              }).catch(() => ({ body: '', hasPassField: true, hasLoggedInNav: false, url: portal.loginUrl }));
+              log(`Form inspection: No standard single-line username/email field found on initial DOM view.`);
+            }
 
-              const b = postLoginState.body;
-              const isPostLoginPrompt =
-                b.includes('save your login info') ||
-                b.includes('save info') ||
-                b.includes('messages') ||
-                postLoginState.url.includes('onetap') ||
-                postLoginState.hasLoggedInNav;
+            // Smart Form Field Detection: Locate Password field on the real webpage
+            const genericPassSelectors = [
+              'input[type="password"]',
+              'input[name*="pass" i]',
+              'input[id*="pass" i]',
+              'input[placeholder*="pass" i]',
+              'input[autocomplete="current-password"]',
+            ];
+            const passSelectors = domainAdapter
+              ? [...domainAdapter.passSelectors, ...genericPassSelectors]
+              : genericPassSelectors;
 
-              if (
-                b.includes('incorrect password') ||
-                b.includes('sorry, your password was incorrect') ||
-                b.includes('wrong password') ||
-                b.includes('invalid credentials') ||
-                b.includes('invalid username') ||
-                b.includes('problem logging you into') ||
-                b.includes('check your username')
-              ) {
-                loginVerified = false;
-                failureReason = 'Portal rejected credentials (incorrect username or password).';
-              } else if (
-                b.includes('two-factor') ||
-                b.includes('2fa') ||
-                b.includes('security code') ||
-                b.includes('verification code') ||
-                b.includes('captcha') ||
-                b.includes('verify you are human') ||
-                b.includes('unusual login') ||
-                b.includes('suspicious') ||
-                b.includes('checkpoint')
-              ) {
-                loginVerified = false;
-                failureReason = 'Portal triggered 2FA, security checkpoint, or anti-bot verification.';
-              } else if (isPostLoginPrompt) {
-                loginVerified = true;
-                log(`✓ Post-login verification passed! Authenticated session detected at ${postLoginState.url}`);
-              } else if (postLoginState.hasPassField) {
-                loginVerified = false;
-                failureReason = 'Login did not redirect — portal remained on the login screen (blocked or incomplete).';
-              } else {
-                loginVerified = true;
-                log(`✓ Post-login verification passed! Session navigated cleanly to ${postLoginState.url}`);
+            let passInput = null;
+            let matchedPassSel = '';
+            for (const sel of passSelectors) {
+              const el = await page.$(sel);
+              if (el && (await el.isVisible())) {
+                passInput = el;
+                matchedPassSel = sel;
+                break;
               }
+            }
 
-              if (!loginVerified) {
+            if (passInput) {
+              await passInput.evaluate((el: any) => {
+                el.style.outline = '3px solid #10b981';
+                el.style.boxShadow = '0 0 15px rgba(16, 185, 129, 0.7)';
+              });
+              await passInput.click();
+              await passInput.fill('');
+              const passwordToType = portal.password || 'SecurePortalPass#2026';
+              await passInput.type(passwordToType, { delay: 40 });
+              log(`Found live password input field [${matchedPassSel}] — Typed stored password`);
+            }
+
+            if (!headless) {
+              await page.waitForTimeout(1000);
+            }
+
+            // Locate live Submit button
+            const genericSubmitSelectors = [
+              'button[type="submit"]',
+              'input[type="submit"]',
+              'button:has-text("Sign in")',
+              'button:has-text("Log in")',
+              'button:has-text("Login")',
+              'button:has-text("Sign In")',
+              'button:has-text("Log In")',
+              'button:has-text("Submit")',
+              '[role="button"]:has-text("Log in")',
+              '[role="button"]:has-text("Log In")',
+              '[role="button"]:has-text("Login")',
+              '[role="button"]:has-text("Sign in")',
+            ];
+            const submitSelectors = domainAdapter
+              ? [...domainAdapter.submitSelectors, ...genericSubmitSelectors]
+              : genericSubmitSelectors;
+
+            let submitClicked = false;
+            for (const sel of submitSelectors) {
+              const el = await page.$(sel);
+              if (el && (await el.isVisible())) {
+                const isDisabled = await el.isDisabled().catch(() => false);
+                const ariaDisabled = await el.getAttribute('aria-disabled').catch(() => null);
+                if (isDisabled || ariaDisabled === 'true') {
+                  continue;
+                }
+                await el.evaluate((b: any) => {
+                  b.style.outline = '3px solid #6366f1';
+                  b.style.boxShadow = '0 0 15px rgba(99, 102, 241, 0.7)';
+                });
+                log(`Found authentication submit button [${sel}]. Executing live click dispatch...`);
+                await el.click().catch(() => {});
+                log(`Dispatched authentication credentials to live portal gateway`);
+                submitClicked = true;
+                await page
+                  .waitForFunction(
+                    () => {
+                      const body = (document.body ? document.body.innerText : '').toLowerCase();
+                      const hasPass = Array.from(document.querySelectorAll('input[type="password"]')).some(
+                        (el: any) => el.offsetParent !== null
+                      );
+                      return (
+                        !hasPass ||
+                        body.includes('save your login info') ||
+                        body.includes('messages') ||
+                        Boolean(
+                          document.querySelector(
+                            'svg[aria-label="Home"], svg[aria-label="Search"], a[href*="/direct/"], .global-nav, meta[name="user-login"][content]'
+                          )
+                        )
+                      );
+                    },
+                    { timeout: authMethod === 'interactive_sso' && !headless ? 25000 : 6000 }
+                  )
+                  .catch(() => {});
+                await page.waitForTimeout(1000);
+                break;
+              }
+            }
+
+            // Fallback for React/SPA forms (e.g. Instagram) where submit is triggered via Enter key
+            if (!submitClicked && passInput) {
+              log(`Submit button disabled or SPA-managed — pressing Enter on password field...`);
+              await passInput.press('Enter').catch(() => {});
+              submitClicked = true;
+              await page.waitForTimeout(4000);
+            }
+
+            // Verify whether login actually succeeded on the live page
+            if (livePageSuccess) {
+              if (!userInput || !passInput) {
+                loginVerified = false;
+                failureReason = 'Login form fields (username/email/password) were not found on the login page.';
                 log(`[Login Check Failed] ${failureReason}`);
+              } else if (!submitClicked) {
+                loginVerified = false;
+                failureReason = 'Login submit button could not be clicked or remained disabled.';
+                log(`[Login Check Failed] ${failureReason}`);
+              } else {
+                const postLoginState = await page.evaluate(() => {
+                  const body = (document.body ? document.body.innerText : '').toLowerCase();
+                  const hasPassField = Array.from(document.querySelectorAll('input[type="password"]')).some(
+                    (el: any) => el.offsetParent !== null
+                  );
+                  const hasLoggedInNav = Boolean(
+                    document.querySelector(
+                      'svg[aria-label="Home"], svg[aria-label="Search"], svg[aria-label="Direct"], a[href*="/direct/"], nav a[href="/"], .global-nav'
+                    )
+                  );
+                  const ghUser = document.querySelector('meta[name="user-login"]')?.getAttribute('content');
+                  return {
+                    body,
+                    hasPassField,
+                    hasLoggedInNav: hasLoggedInNav || Boolean(ghUser),
+                    url: window.location.href,
+                  };
+                }).catch(() => ({ body: '', hasPassField: true, hasLoggedInNav: false, url: portal.loginUrl }));
+
+                const b = postLoginState.body;
+                const isPostLoginPrompt =
+                  b.includes('save your login info') ||
+                  b.includes('save info') ||
+                  b.includes('messages') ||
+                  postLoginState.url.includes('onetap') ||
+                  postLoginState.url.includes('/feed') ||
+                  postLoginState.hasLoggedInNav;
+
+                if (
+                  b.includes('incorrect password') ||
+                  b.includes('sorry, your password was incorrect') ||
+                  b.includes('wrong password') ||
+                  b.includes('invalid credentials') ||
+                  b.includes('invalid username') ||
+                  b.includes('incorrect username or password') ||
+                  b.includes('problem logging you into') ||
+                  b.includes('check your username')
+                ) {
+                  loginVerified = false;
+                  failureReason = 'Portal rejected credentials (incorrect username, email, or password).';
+                } else if (
+                  b.includes('two-factor') ||
+                  b.includes('2fa') ||
+                  b.includes('security code') ||
+                  b.includes('verification code') ||
+                  b.includes('captcha') ||
+                  b.includes('verify you are human') ||
+                  b.includes('unusual login') ||
+                  b.includes('suspicious') ||
+                  b.includes('checkpoint')
+                ) {
+                  loginVerified = false;
+                  failureReason = 'Portal triggered 2FA, security checkpoint, or anti-bot verification.';
+                } else if (isPostLoginPrompt) {
+                  loginVerified = true;
+                  log(`✓ Post-login verification passed! Authenticated session detected at ${postLoginState.url}`);
+                } else if (postLoginState.hasPassField) {
+                  loginVerified = false;
+                  failureReason = 'Login did not redirect — portal remained on the login screen (blocked or incomplete).';
+                } else {
+                  loginVerified = true;
+                  log(`✓ Post-login verification passed! Session navigated cleanly to ${postLoginState.url}`);
+                }
+
+                if (!loginVerified) {
+                  log(`[Login Check Failed] ${failureReason}`);
+                }
               }
             }
           }
@@ -1289,11 +1406,11 @@ export class PlaywrightBotService {
           screenshotBase64 = `data:image/png;base64,${screenshotBuffer.toString('base64')}`;
         } catch (navErr: any) {
           failureReason = `Connection failed: ${navErr.message}`;
-          log(`Live Web Portal Notice: Could not connect to "${portal.loginUrl}" directly (${navErr.message}).`);
+          log(`Live Web Portal Notice: Could not connect to "${targetNavUrl}" directly (${navErr.message}).`);
           livePageSuccess = false;
           loginVerified = false;
         }
-      } else {
+      } else if (authMethod !== 'api_key') {
         failureReason = 'Invalid login URL (must start with http:// or https://).';
       }
 

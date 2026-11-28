@@ -56,6 +56,7 @@ export default function VerifyPortalsPage() {
   const [formData, setFormData] = useState({
     name: '',
     category: 'education',
+    authMethod: 'credentials',
     loginUrl: '',
     searchUrl: '',
     username: '',
@@ -103,6 +104,7 @@ export default function VerifyPortalsPage() {
     setFormData({
       name: '',
       category: 'education',
+      authMethod: 'credentials',
       loginUrl: '',
       searchUrl: '',
       username: '',
@@ -120,6 +122,7 @@ export default function VerifyPortalsPage() {
     setFormData({
       name: portal.name || '',
       category: portal.category || 'education',
+      authMethod: portal.authMethod || 'credentials',
       loginUrl: portal.loginUrl || '',
       searchUrl: portal.searchUrl || '',
       username: portal.username || '',
@@ -974,15 +977,29 @@ export default function VerifyPortalsPage() {
                 </div>
 
                 <div>
-                  <label className="form-label" style={{ fontSize: '12px' }}>Contact / Notification Email</label>
-                  <input
-                    type="email"
+                  <label className="form-label" style={{ fontSize: '12px' }}>Auth Method *</label>
+                  <select
                     className="form-input"
-                    placeholder="verifications@company.com"
-                    value={formData.email}
-                    onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                  />
+                    value={formData.authMethod || 'credentials'}
+                    onChange={(e) => setFormData({ ...formData, authMethod: e.target.value })}
+                  >
+                    <option value="credentials">Email / Username + Password</option>
+                    <option value="public_search">Public Search / Profile URL (No Login)</option>
+                    <option value="api_key">API Key / Bearer Token</option>
+                    <option value="interactive_sso">Interactive SSO / OTP / 2FA</option>
+                  </select>
                 </div>
+              </div>
+
+              <div>
+                <label className="form-label" style={{ fontSize: '12px' }}>Contact / Notification Email</label>
+                <input
+                  type="email"
+                  className="form-input"
+                  placeholder="verifications@company.com"
+                  value={formData.email}
+                  onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                />
               </div>
 
               <div>

@@ -3,6 +3,7 @@ import mongoose, { Document, Schema } from 'mongoose';
 export interface IPortal extends Document {
   name: string;
   category: 'education' | 'employment' | 'identity' | 'criminal' | 'social_media' | 'custom';
+  authMethod?: 'credentials' | 'public_search' | 'api_key' | 'interactive_sso';
   loginUrl: string;
   searchUrl: string;
   username: string;
@@ -32,6 +33,11 @@ const PortalSchema = new Schema<IPortal>(
       type: String,
       enum: ['education', 'employment', 'identity', 'criminal', 'social_media', 'custom'],
       default: 'education',
+    },
+    authMethod: {
+      type: String,
+      enum: ['credentials', 'public_search', 'api_key', 'interactive_sso'],
+      default: 'credentials',
     },
     loginUrl: { type: String, required: true, trim: true },
     searchUrl: { type: String, required: true, trim: true },
