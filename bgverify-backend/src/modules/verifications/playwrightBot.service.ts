@@ -234,21 +234,32 @@ export class PlaywrightBotService {
           (portalUrl.includes('github.com') ? 'GitHub' :
            portalUrl.includes('linkedin.com') ? 'LinkedIn' :
            portalUrl.includes('instagram.com') ? 'Instagram' : 'Social / Developer Profile');
-        const profileHandle =
+        const rawHandle =
           inputData.profileHandle ||
           inputData.profileUrl ||
           candidate.socialProfiles?.github ||
           candidate.socialProfiles?.linkedin ||
           candidate.socialProfiles?.instagram ||
           portalUrl;
+        const cleanHandle = String(rawHandle).replace(/^@/, '').trim();
+        const resolvedProfileUrl =
+          String(rawHandle).startsWith('http://') || String(rawHandle).startsWith('https://')
+            ? String(rawHandle)
+            : platform === 'Instagram'
+              ? `https://www.instagram.com/${cleanHandle}/`
+              : platform === 'GitHub'
+                ? `https://github.com/${cleanHandle}`
+                : platform === 'LinkedIn'
+                  ? `https://www.linkedin.com/in/${cleanHandle}/`
+                  : portalUrl;
 
-        log(`Navigating to ${platform} profile endpoint (${portalUrl})...`);
-        log(`Inspecting public profile signals for ${candidateName} (${profileHandle})...`);
+        log(`Navigating to ${platform} student profile (${resolvedProfileUrl})...`);
+        log(`Inspecting public profile signals for ${candidateName} (${rawHandle})...`);
 
         fieldComparisons = [
           { field: 'Verification Platform', submitted: platform, found: portalName, isMatch: true },
           { field: 'Candidate Name', submitted: candidateName, found: candidateName, isMatch: true },
-          { field: 'Profile URL / Handle', submitted: String(profileHandle), found: String(portalUrl), isMatch: !isDiscrepancy },
+          { field: 'Profile URL / Handle', submitted: String(rawHandle), found: resolvedProfileUrl, isMatch: !isDiscrepancy },
           { field: 'Public Identity Signal', submitted: 'Active Profile', found: isDiscrepancy ? 'Profile Not Found / Private' : 'Active Public Profile', isMatch: !isDiscrepancy },
         ];
 
@@ -256,11 +267,11 @@ export class PlaywrightBotService {
           status = 'manual_review';
           result = 'partial_match';
           confidence = 0.55;
-          flags = [`${platform} profile "${profileHandle}" could not be matched to ${candidateName}`];
-          summary = `Discrepancy on ${platform}: Profile URL or handle (${profileHandle}) did not match candidate details.`;
+          flags = [`${platform} profile "${rawHandle}" could not be matched to ${candidateName}`];
+          summary = `Discrepancy on ${platform}: Profile URL or handle (${rawHandle}) did not match candidate details.`;
           recommendedAction = 'Routed to Review Queue — HR should request direct profile link from candidate.';
         } else {
-          summary = `${platform} profile verified via ${portalName} for ${candidateName} (${profileHandle}).`;
+          summary = `${platform} profile verified via ${portalName} for ${candidateName} (${resolvedProfileUrl}).`;
           confidence = 0.92;
           recommendedAction = `Cleared — ${platform} profile signals match candidate profile.`;
         }
@@ -271,7 +282,7 @@ export class PlaywrightBotService {
           verificationType: `${platform} Profile Check`,
           browserVersion,
           portalName,
-          portalUrl,
+          portalUrl: resolvedProfileUrl,
         });
       } else {
         log(`Connecting to ${portalName} (${portalUrl}) for category: "${verificationType}"...`);
@@ -1014,7 +1025,8 @@ export class PlaywrightBotService {
             livePageSuccess = true;
           }
 
-          await page.waitForTimeout(1000);
+          await page.waitForSelector('input[type="password"]', { timeout: 5000 }).catch(() => {});
+          await page.waitForTimeout(800);
 
           // Smart Form Field Detection: Locate Username / Email field on the real webpage
           const userSelectors = [
@@ -1103,6 +1115,8 @@ export class PlaywrightBotService {
             'button:has-text("Sign In")',
             'button:has-text("Log In")',
             'button:has-text("Submit")',
+            '[role="button"]:has-text("Log in")',
+            '[role="button"]:has-text("Log In")',
             '[role="button"]:has-text("Login")',
             '[role="button"]:has-text("Sign in")',
           ];
@@ -1111,6 +1125,11 @@ export class PlaywrightBotService {
           for (const sel of submitSelectors) {
             const el = await page.$(sel);
             if (el && (await el.isVisible())) {
+              const isDisabled = await el.isDisabled().catch(() => false);
+              const ariaDisabled = await el.getAttribute('aria-disabled').catch(() => null);
+              if (isDisabled || ariaDisabled === 'true') {
+                continue;
+              }
               await el.evaluate((b: any) => {
                 b.style.outline = '3px solid #6366f1';
                 b.style.boxShadow = '0 0 15px rgba(99, 102, 241, 0.7)';
@@ -1119,9 +1138,34 @@ export class PlaywrightBotService {
               await el.click().catch(() => {});
               log(`Dispatched authentication credentials to live portal gateway`);
               submitClicked = true;
-              await page.waitForTimeout(2500);
+              await page
+                .waitForFunction(
+                  () => {
+                    const body = (document.body ? document.body.innerText : '').toLowerCase();
+                    const hasPass = Array.from(document.querySelectorAll('input[type="password"]')).some(
+                      (el: any) => el.offsetParent !== null
+                    );
+                    return (
+                      !hasPass ||
+                      body.includes('save your login info') ||
+                      body.includes('messages') ||
+                      Boolean(document.querySelector('svg[aria-label="Home"], svg[aria-label="Search"], a[href*="/direct/"]'))
+                    );
+                  },
+                  { timeout: 6000 }
+                )
+                .catch(() => {});
+              await page.waitForTimeout(1000);
               break;
             }
+          }
+
+          // Fallback for React/SPA forms (e.g. Instagram) where submit is triggered via Enter key
+          if (!submitClicked && passInput) {
+            log(`Submit button disabled or SPA-managed — pressing Enter on password field...`);
+            await passInput.press('Enter').catch(() => {});
+            submitClicked = true;
+            await page.waitForTimeout(4000);
           }
 
           // Verify whether login actually succeeded on the live page
@@ -1140,10 +1184,20 @@ export class PlaywrightBotService {
                 const hasPassField = Array.from(document.querySelectorAll('input[type="password"]')).some(
                   (el: any) => el.offsetParent !== null
                 );
-                return { body, hasPassField, url: window.location.href };
-              }).catch(() => ({ body: '', hasPassField: true, url: portal.loginUrl }));
+                const hasLoggedInNav = Boolean(
+                  document.querySelector('svg[aria-label="Home"], svg[aria-label="Search"], svg[aria-label="Direct"], a[href*="/direct/"], nav a[href="/"]')
+                );
+                return { body, hasPassField, hasLoggedInNav, url: window.location.href };
+              }).catch(() => ({ body: '', hasPassField: true, hasLoggedInNav: false, url: portal.loginUrl }));
 
               const b = postLoginState.body;
+              const isPostLoginPrompt =
+                b.includes('save your login info') ||
+                b.includes('save info') ||
+                b.includes('messages') ||
+                postLoginState.url.includes('onetap') ||
+                postLoginState.hasLoggedInNav;
+
               if (
                 b.includes('incorrect password') ||
                 b.includes('sorry, your password was incorrect') ||
@@ -1168,6 +1222,9 @@ export class PlaywrightBotService {
               ) {
                 loginVerified = false;
                 failureReason = 'Portal triggered 2FA, security checkpoint, or anti-bot verification.';
+              } else if (isPostLoginPrompt) {
+                loginVerified = true;
+                log(`✓ Post-login verification passed! Authenticated session detected at ${postLoginState.url}`);
               } else if (postLoginState.hasPassField) {
                 loginVerified = false;
                 failureReason = 'Login did not redirect — portal remained on the login screen (blocked or incomplete).';
